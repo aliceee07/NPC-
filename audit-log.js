@@ -40,6 +40,7 @@
     dialogue_npc: 1, api_connectivity_test: 1, ending_stage3: 1,
     loop_memory: 1, subconscious_settlement: 1, diary_generation: 1, artifact_registry: 1,
     candor_metrics_snapshot: 1,
+    investigation_progress: 1,
     release_gate_assessment: 1,
   };
 
@@ -158,6 +159,7 @@
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify(entry),
+        keepalive: o.keepalive === true,
       });
       if (res && !res.ok) {
         console.warn('[AuditLog] log rejected:', feature, res.status, res.statusText);

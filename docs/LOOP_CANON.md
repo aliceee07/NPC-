@@ -33,6 +33,7 @@
 | [notebook-config.js](../notebook-config.js) | 主角日记 AI 语气 / infoSnippet | 1–10，2+ 有 firstVisit/repeatVisit |
 | [loop-script.js](../loop-script.js) | Quick reply 与测试 mock | 1–10 × 三角色 |
 | [loop-ending-copy.js](../loop-ending-copy.js) | 终局 phase1–3 + epilogue | 1–10 |
+| [investigation-catalog.js](../investigation-catalog.js) | 当周问题、三个 NPC 各自能说的证词、地点调查动作和拼合结论 | 按 stageId |
 | [loop-unlock-catalog.js](../loop-unlock-catalog.js) + [loop-branch-router.js](../loop-branch-router.js) | 静默进门条件；6→7/8 分支 | 过渡边 |
 | [index.html](../index.html) 内联 | intro：周目1 四句 / 2+「又回来了」 | 1 vs 2+ |
 | [ending.js](../ending.js) | 终局流程（相位文案读 `LoopEndingCopy`） | — |

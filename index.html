@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>流浪者与三个路人 - NPC Demo</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=20261203" />
 </head>
 <body>
 
@@ -96,6 +96,14 @@
               <span class="char-label">她</span>
             </div>
           </div>
+          <aside id="investigation-dock" class="investigation-dock" aria-label="调查" hidden>
+            <p id="investigation-dock-title"></p>
+            <p id="investigation-dock-status" aria-live="polite"></p>
+            <div class="investigation-dock-actions">
+              <button type="button" id="investigation-open" class="investigation-button" aria-haspopup="dialog">查阅线索</button>
+              <button type="button" id="investigation-place-entry" class="investigation-button" aria-haspopup="dialog" hidden></button>
+            </div>
+          </aside>
         </section>
 
         <section class="dialogue-panel">
@@ -111,6 +119,7 @@
           </div>
 
           <div class="dialogue-input-area">
+            <button type="button" id="investigation-topic" class="investigation-button investigation-topic" hidden></button>
             <div class="quick-replies" id="quick-replies" hidden>
               <button type="button" class="quick-reply-button" data-quick-slot="0"></button>
               <button type="button" class="quick-reply-button" data-quick-slot="1"></button>
@@ -186,13 +195,27 @@
 
   </div>
 
+  <dialog id="investigation-dialog" class="investigation-dialog" aria-labelledby="investigation-title">
+    <header class="investigation-dialog-header">
+      <h2 id="investigation-title">调查线索</h2>
+      <button type="button" id="investigation-close" class="investigation-button" aria-label="关闭调查">关闭</button>
+    </header>
+    <div class="investigation-dialog-content" id="investigation-content"></div>
+    <footer class="investigation-dialog-footer">
+      <button type="button" id="investigation-back" class="investigation-button">回到街上</button>
+    </footer>
+  </dialog>
+
   <!-- config.local.js 在 .gitignore 里，不会上传 GitHub；
        不存在时页面不报错，降级到输入框手动填写 -->
   <script src="config.local.js" onerror="void 0"></script>
   <script src="characters.js?v=20260520"></script>
   <script src="stage-catalog.js?v=20260521"></script>
+  <script src="investigation-catalog.js?v=20261203"></script>
+  <script src="investigation.js?v=20261203"></script>
+  <script src="investigation-ui.js?v=20261203"></script>
   <script src="npc-loop-memory.js?v=20260521"></script>
-  <script src="player-mastered-info.js?v=20260603"></script>
+  <script src="player-mastered-info.js?v=20261203"></script>
   <script src="notebook-config.js?v=20260521"></script>
   <script src="loop-script.js?v=20260521"></script>
   <script src="progression-engine.js?v=20260521"></script>
@@ -209,24 +232,24 @@
   <script src="loop-unlock-catalog.js?v=20260602"></script>
   <script src="loop-branch-router.js?v=20260602"></script>
   <script src="loop-visit-tracker.js?v=20260602"></script>
-  <script src="loop-unlock-gate.js?v=20260602"></script>
+  <script src="loop-unlock-gate.js?v=20261203"></script>
   <script src="loop-flower-actions.js?v=20260602"></script>
-  <script src="audit-log.js?v=20260521"></script>
+  <script src="audit-log.js?v=20261203"></script>
   <script src="loop-release-gate-copy.js?v=20260603"></script>
   <script src="loop-release-gate.js?v=20260603"></script>
-  <script src="log-restore.js?v=20260528"></script>
+  <script src="log-restore.js?v=20261203"></script>
   <script src="dialogue/core.js?v=20261202"></script>
   <script src="dialogue/output.js?v=20260527"></script>
   <script src="dialogue/request.js?v=20260527"></script>
   <script src="dialogue/provider.js?v=20260527"></script>
-  <script src="dialogue/render.js?v=20261202"></script>
+  <script src="dialogue/render.js?v=20261203"></script>
   <script src="dialogue/audit.js?v=20260528"></script>
-  <script src="dialogue/flow.js?v=20260528"></script>
-  <script src="dialogue/settings.js?v=20260527"></script>
+  <script src="dialogue/flow.js?v=20261203"></script>
+  <script src="dialogue/settings.js?v=20261203"></script>
   <script src="dialogue/public-api.js?v=20261202"></script>
   <script src="dialogue.js?v=20260527"></script>
-  <script src="ending.js?v=20260521"></script>
-  <script src="loop.js?v=20260531b"></script>
+  <script src="ending.js?v=20261203"></script>
+  <script src="loop.js?v=20261203"></script>
 
   <script>
     /* F-004b：笔记本入口（第 1 周目隐藏 / 第 2+ 周目图标按钮 + 弹层翻页）。
@@ -703,22 +726,24 @@
       function startIntroSequence() {
         resetIntroProgress();
         var loopIdx = resolveIntroLoopIndex();
-        introShortMode = loopIdx >= 2;
+        var repeatedStage = window.LoopState?.isRepeatedStage?.();
+        introShortMode = loopIdx >= 2 || repeatedStage;
         overlay.classList.toggle('intro-fall-mode', introShortMode);
         if (introShortMode) {
           TOTAL = 1;
           COOLDOWN = 2200;
-          FINAL_WAIT = 4500;
+          FINAL_WAIT = repeatedStage ? 950 : 4500;
         } else {
           TOTAL = lines.length;
           COOLDOWN = 3000;
           FINAL_WAIT = 10000;
         }
         applyIntroLines();
+        if (repeatedStage) lines[0].textContent = "又回到了第 " + loopIdx + " 周目。查到的线索还在。";
         overlay.style.pointerEvents = 'auto';
         setTimeout(function () {
-          if (!exiting) advance();
-        }, introShortMode ? 900 : 700);
+          if (!exiting && shown < 0) advance();
+        }, repeatedStage ? 250 : introShortMode ? 900 : 700);
       }
 
       /* 由 loop.js 在周目选择遮罩关闭后调用（测试跳转 / 导入 / 续档等） */
@@ -777,7 +802,8 @@
             try {
               var li = (window.LoopState && typeof window.LoopState.getLoopIndex === 'function')
                 ? window.LoopState.getLoopIndex() : 1;
-              if (li >= 2 && window.NPCNotebookUi && typeof window.NPCNotebookUi.open === 'function') {
+              if (li >= 2 && !window.LoopState?.isRepeatedStage?.()
+                  && window.NPCNotebookUi && typeof window.NPCNotebookUi.open === 'function') {
                 setTimeout(function() { window.NPCNotebookUi.open({ page: 'last' }); }, 200);
               }
             } catch (_) {}

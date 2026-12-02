@@ -15,7 +15,7 @@ const BRIDGE_TAG =
 
 function toRootAbsolute(html) {
   return html
-    .replace(/href="style\.css"/g, 'href="/style.css"')
+    .replace(/href="(style\.css(?:\?[^"]*)?)"/g, 'href="/$1"')
     .replace(/src="(?!https?:|\/|data:)([^"]+)"/g, 'src="/$1"');
 }
 

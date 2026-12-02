@@ -150,6 +150,10 @@
     const sendBtn = document.getElementById("send-button");
     if (sendBtn) sendBtn.addEventListener("click", D.flow.handleSend);
 
+    const investigationTopic = document.getElementById("investigation-topic");
+    if (investigationTopic) investigationTopic.addEventListener("click", D.flow.askInvestigationQuestion);
+    window.InvestigationUI?.setRefreshDialogue(() => D.render.updateInputState(false));
+
     document.querySelectorAll(".quick-reply-button").forEach((btn) => {
       btn.addEventListener("click", () => {
         const actionId = btn.getAttribute("data-action-id") || "";

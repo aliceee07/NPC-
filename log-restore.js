@@ -20,6 +20,7 @@
     "diary_generation",
     "candor_metrics_snapshot",
     "release_gate_assessment",
+    "investigation_progress",
   ];
   var RESTORE_FEATURES = RESTORE_FEATURE_LIST.join(",");
   var STATIC_LOG_BASE = "logs/";
@@ -172,8 +173,12 @@
   }
 
   async function fetchRestoreLinesFromApi() {
-    var url = getLogApiEndpoint() + "?features=" + encodeURIComponent(RESTORE_FEATURES);
-    var res = await fetch(url, { method: "GET" });
+    var endpoint = getLogApiEndpoint() + "?features=";
+    var res = await fetch(endpoint + encodeURIComponent(RESTORE_FEATURES), { method: "GET" });
+    if (res.status === 400) {
+      var legacyFeatures = RESTORE_FEATURE_LIST.filter(function (feature) { return feature !== "investigation_progress"; });
+      res = await fetch(endpoint + encodeURIComponent(legacyFeatures.join(",")), { method: "GET" });
+    }
     if (!res.ok) throw new Error("logs_api_" + res.status);
     var data = await res.json();
     if (!data || !data.ok || !Array.isArray(data.lines)) {
@@ -429,15 +434,28 @@
     }
 
     var rows = session.rows;
-    var maxLoop = session.maxLoop;
+    var investigationRow = latestRowFor(rows, "investigation_progress", function (row) {
+      return rowToLoopIdx(row) >= 1 && rowToLoopIdx(row) <= MAX_LOOP_INDEX
+        && row.payload && row.payload.investigation && typeof row.payload.investigation === "object";
+    });
+    var investigationPayload = investigationRow ? investigationRow.payload : null;
+    // 新日志记录实际抵达和去向，同一周目重走及 8→7 都有明确落点。
+    var maxLoop = investigationRow ? rowToLoopIdx(investigationRow) : session.maxLoop;
     if (!Number.isFinite(maxLoop) || maxLoop < 1) return null;
 
     var memoryAtMax = latestRowFor(rows, "loop_memory", function (r) {
       return rowToLoopIdx(r) === maxLoop;
     });
-    var hasCompletedLoop = !!memoryAtMax;
-
-    var targetLoop = hasCompletedLoop ? resolveTargetLoopAfterCompleted(rows, maxLoop) : maxLoop;
+    var hasCompletedLoop = investigationPayload ? investigationPayload.kind === "transition" : !!memoryAtMax;
+    var targetLoop = maxLoop;
+    if (hasCompletedLoop) {
+      if (investigationPayload) {
+        var destination = Number(investigationPayload.resume_loop_index);
+        if (Number.isInteger(destination) && destination >= 1 && destination <= MAX_LOOP_INDEX) targetLoop = destination;
+      } else {
+        targetLoop = resolveTargetLoopAfterCompleted(rows, maxLoop);
+      }
+    }
     if (targetLoop > MAX_LOOP_INDEX) targetLoop = MAX_LOOP_INDEX;
     if (targetLoop < 1) return null;
 
@@ -492,7 +510,7 @@
       if (settleRow) charFound += 1;
     });
 
-    if (charFound === 0 && !hasLoopMemory) return null;
+    if (charFound === 0 && !hasLoopMemory && !investigationPayload) return null;
 
     var notebook = buildNotebookFromRows(rows);
 
@@ -505,9 +523,16 @@
 
     var crossMetrics = latestCrossReincarnationMetrics(rows);
     var gameplaySnapshot = latestGameplaySnapshot(rows);
-    var liberationCount = (typeof gameplaySnapshot.liberationCount === "number")
-      ? gameplaySnapshot.liberationCount
-      : 0;
+    var metricsRow = latestCandorMetricsRow(rows);
+    if (investigationRow && (!metricsRow || parseTimestamp(investigationRow.timestamp) >= parseTimestamp(metricsRow.timestamp))) {
+      gameplaySnapshot = Object.assign(gameplaySnapshot, parseGameplaySnapshotFromPayload(investigationPayload));
+    }
+    var farewellIds = null;
+    if (Array.isArray(investigationPayload?.farewell_char_ids)) {
+      farewellIds = CHAR_IDS.filter(function (id) { return investigationPayload.farewell_char_ids.includes(id); });
+    }
+    var liberationCount = farewellIds ? farewellIds.length
+      : typeof gameplaySnapshot.liberationCount === "number" ? gameplaySnapshot.liberationCount : 0;
     var flowerInventory = (typeof gameplaySnapshot.flowerInventory === "number")
       ? gameplaySnapshot.flowerInventory
       : inferFlowerInventoryFromMetrics(crossMetrics, liberationCount);
@@ -515,9 +540,16 @@
     // Phase 2：推断 completed_stage_ids（所有 legacyLoopIndex < targetLoop 的 stage）
     var completedStageIds = [];
     if (window.StageCatalog) {
+      var knownStages = investigationPayload?.completed_stage_ids;
       window.StageCatalog.getAll().forEach(function (e) {
-        if (e.legacyLoopIndex < targetLoop) completedStageIds.push(e.stageId);
+        if (Array.isArray(knownStages) ? knownStages.includes(e.stageId) : e.legacyLoopIndex < targetLoop) {
+          completedStageIds.push(e.stageId);
+        }
       });
+      if (investigationPayload?.kind === "transition" && targetLoop > maxLoop) {
+        var advancedStage = window.StageCatalog.fromLoopIndex(maxLoop);
+        if (advancedStage && !completedStageIds.includes(advancedStage)) completedStageIds.push(advancedStage);
+      }
     }
 
     var releaseGateVerdicts = {};
@@ -540,6 +572,8 @@
       notebook:            notebook,
       flowerInventory:     flowerInventory,
       liberationCount:     liberationCount,
+      investigation:       investigationPayload?.investigation,
+      repeat_stage:        investigationPayload?.is_replay === true,
       meta: {
         visitedLoopFlags: visitedLoopFlags,
         reincarnationOrdinal: notebook.length,
@@ -547,6 +581,7 @@
         releaseGateVerdicts: releaseGateVerdicts,
       },
     };
+    if (farewellIds) archive.farewellCharIds = farewellIds;
     if (crossMetrics) {
       archive.candorMetricsCrossReincarnation = crossMetrics;
     }

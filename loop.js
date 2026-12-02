@@ -42,6 +42,7 @@
 
   const loopState = {
     currentLoopIndex: 1,
+    repeatedStage: false,
     lastLoopSummary: "",
     notebook: [],
     completedStageIds: [],
@@ -303,6 +304,8 @@
         window.NPCNotebookUi.syncPanelVisibility();
       } catch (_) { /* ignore */ }
     }
+    window.Investigation?.arrive();
+    window.InvestigationUI?.refresh();
     syncFlowerInventoryUi();
     notifyIntroReady();
   }
@@ -367,6 +370,8 @@
 
   function injectArchive(archive) {
     if (!archive || !archive.characters) return;
+    loopState.repeatedStage = archive.repeat_stage === true;
+    window.Investigation?.restore(archive.investigation);
 
     const chars = archive.characters;
     var initialCandorByCharId = buildInitialCandorByCharId(chars);
@@ -766,6 +771,10 @@
     /* ── 选项 A：新的旅程 ── */
     optA.addEventListener("click", function () {
       loopState.currentLoopIndex = 1;
+      loopState.repeatedStage = false;
+      loopState.completedStageIds = [];
+      window.Investigation?.restore();
+      window.AuditLog?.resetSessionForNewGame();
       loopState.lastLoopSummary = "";
       loopState.notebook = [];
       loopState.flowerInventory = 0;
@@ -900,6 +909,9 @@
       sessionStorage.removeItem(FRESH_JOURNEY_KEY);
     } catch (_) {}
     loopState.currentLoopIndex = 1;
+    loopState.repeatedStage = false;
+    loopState.completedStageIds = [];
+    window.Investigation?.restore();
     loopState.lastLoopSummary = "";
     loopState.notebook = [];
     loopState.flowerInventory = 0;
@@ -928,6 +940,7 @@
 
   window.LoopState = {
     getLoopIndex: function () { return loopState.currentLoopIndex; },
+    isRepeatedStage: function () { return loopState.repeatedStage; },
     // Phase 1 新增：将当前 loopIndex 转为 stageId（依赖 StageCatalog，未加载时返回 null）
     getStageId: function () {
       return window.StageCatalog
@@ -1017,6 +1030,7 @@
       var cid = String(charId || "");
       if (!cid || loopState.farewellCharIds.indexOf(cid) >= 0) return loopState.farewellCharIds.slice();
       loopState.farewellCharIds.push(cid);
+      window.Investigation?.checkpoint('farewell');
       return loopState.farewellCharIds.slice();
     },
     getMeta: function () {

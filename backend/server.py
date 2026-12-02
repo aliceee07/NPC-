@@ -46,7 +46,7 @@ MAX_LOG_BODY_BYTES = 2 * 1024 * 1024  # 2 MB 单条上限
 ALLOWED_LOG_FEATURES = {
     "dialogue_npc", "api_connectivity_test", "ending_stage3",
     "loop_memory", "subconscious_settlement", "diary_generation", "artifact_registry",
-    "candor_metrics_snapshot", "release_gate_assessment",
+    "candor_metrics_snapshot", "release_gate_assessment", "investigation_progress",
 }
 FEATURE_RE = re.compile(r"^[a-z0-9_]+$")
 

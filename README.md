@@ -36,6 +36,15 @@ V1 核心机制不变：**Context Memory**、**candor 颜色**、**三种心理�
 
 ---
 
+## 调查路线
+
+1. 点街上的「查阅线索」，看本周目要弄清的问题。
+2. 和不同角色交谈时，可点对话框上方的「调查」话题拿到确定的证词。角色提到地点后，街上会出现前往该地点的按钮。
+3. 在地点依次调查可见的事物。碰到还缺一份证词的动作，可以回街上问人，再回来核对。
+4. 线索拼齐后点「结束这次轮回」，结论可以带你推进周目。第 10 周目查完花店可领到还需要的花，依次送花和目送会进入正式结局。
+
+同一周目重走会保留线索，重复的入场与终局演出会缩短。调查话题与地点动作可以在未配置 API Key 的浏览器中直接完成。
+
 ## 快速开始
 
 ### 1. 配置
@@ -100,6 +109,7 @@ python local_server.py   # http://127.0.0.1:8765 — POST /api/log、GET /api/lo
 
 ```bash
 node scripts/loop-unlock-smoke.js   # 周目门控 / 分支路由 / catalog
+node scripts/investigation-smoke.js # 十周目调查、证词前置、花和日志续查
 node scripts/architecture-smoke.js  # index script 顺序、DialogueState API
 node scripts/demo-flow-smoke.js     # demo：9→10、周目10送花/目送闭环
 ```

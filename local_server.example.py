@@ -33,6 +33,7 @@ ALLOWED_FEATURES = frozenset({
     "diary_generation",
     "artifact_registry",
     "candor_metrics_snapshot",
+    "investigation_progress",
     "release_gate_assessment",
 })
 

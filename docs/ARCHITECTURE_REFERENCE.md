@@ -52,6 +52,9 @@ g:\works\NPC-\
 ├── loop-unlock-catalog.js # [配置层] 周目数值过渡表（1→2 无条件 … 8→9；无 6→7/7→8/9→10 行）。
 │                         # 对外暴露：window.LoopUnlockCatalog
 │
+├── investigation-catalog.js # 各阶段的证词、地点、核对步骤和结论。
+├── investigation.js    # 线索状态、调查推进、终局重播与审计快照。
+├── investigation-ui.js # 线索簿和地点调查界面。
 ├── loop-branch-router.js # [门控层] 6→7/8、7↔8、8→9 失败回退、9→10 玩法链。
 │                         # 对外暴露：window.LoopBranchRouter
 │
@@ -198,7 +201,7 @@ g:\works\NPC-\
 - **通信媒介**：`window` 全局对象作为模块间唯一的"接口总线"，无依赖注入，无事件总线。
 - **无循环依赖**。
 - **`index.html` 中的 `<script>` 加载顺序即隐式依赖声明**，改变顺序会导致运行时错误。
-- 当前顺序：`config.local.js` → `characters.js` → **`stage-catalog.js`** → **`npc-loop-memory.js`** → **`player-mastered-info.js`** → **`notebook-config.js`** → **`loop-script.js`** → **`progression-engine.js`** → **`ending-participation.js`** → **`loop-ending-copy.js`** → **`cloud-sync.js`** → **`user-session.js`** → **`save-adapter.js`** → **`candor-metrics.js`** → **`candor-heart-fx.js`** → **`condition-evaluator.js`** → **`loop-unlock-catalog.js`** → **`loop-branch-router.js`** → **`loop-visit-tracker.js`** → **`loop-unlock-gate.js`** → **`loop-flower-actions.js`** → **`audit-log.js`** → **`log-restore.js`** → `dialogue/core.js` → `dialogue/output.js` → `dialogue/request.js` → `dialogue/provider.js` → `dialogue/render.js` → `dialogue/audit.js` → `dialogue/flow.js` → `dialogue/settings.js` → `dialogue/public-api.js` → `dialogue.js` → `ending.js` → `loop.js` → 内联脚本（含登录遮罩 Phase 3、intro、笔记本 UI）。
+- 当前顺序：`config.local.js` → `characters.js` → **`stage-catalog.js`** → **`investigation-catalog.js`** → **`investigation.js`** → **`investigation-ui.js`** → **`npc-loop-memory.js`** → **`player-mastered-info.js`** → **`notebook-config.js`** → **`loop-script.js`** → **`progression-engine.js`** → **`ending-participation.js`** → **`loop-ending-copy.js`** → **`cloud-sync.js`** → **`user-session.js`** → **`save-adapter.js`** → **`candor-metrics.js`** → **`candor-heart-fx.js`** → **`condition-evaluator.js`** → **`loop-unlock-catalog.js`** → **`loop-branch-router.js`** → **`loop-visit-tracker.js`** → **`loop-unlock-gate.js`** → **`loop-flower-actions.js`** → **`audit-log.js`** → **`log-restore.js`** → `dialogue/core.js` → `dialogue/output.js` → `dialogue/request.js` → `dialogue/provider.js` → `dialogue/render.js` → `dialogue/audit.js` → `dialogue/flow.js` → `dialogue/settings.js` → `dialogue/public-api.js` → `dialogue.js` → `ending.js` → `loop.js` → 内联脚本（含登录遮罩 Phase 3、intro、笔记本 UI）。
 
   `log-restore.js` 已加载，位置严格按"`audit-log.js` 之后、**首个对话脚本 `dialogue/core.js` 之前**"约束（依赖 `AuditLog` / `NPCConfig` / `StageCatalog` / `NotebookConfig`，全部在它之前加载）；周目入口 UI 通过 `loop.js` `showManualSelect()` 的「继续上一段记忆」按钮触发。
 
@@ -448,7 +451,7 @@ return { ...character, currentCandor: newCandor, currentColor: newColor };
 
 **完全点亮阈值**：`currentCandor >= maxCandor`（默认 `MAX_CANDOR = 6`）时角色圆圈加上 `at-full-candor` 样式，视为彻底亮起。光值统计由 `window.CandorMetrics`（`candor-metrics.js`）独立记录：`loop`（**本周目**，单周目内）与 `crossReincarnation`（**跨轮回**，一次旅程内跨多个周目累加，至「再玩一次」清零）；增减按 `nextCandor - prevCandor` 实际差值计，已在 0 或已满时不变的不计入；进入下一周目时 `resetForNewLoop` 清零 currentCandor 不计入降低。`crossReincarnation` 另由 `localStorage('npc_candor_cross_reincarnation_v1')` 持久化；终局 `loop_memory` 同步写入 audit feature **`candor_metrics_snapshot`**（payload `loop` + `cross_reincarnation` + `flower_inventory` + `liberation_count`），供 `log-restore.js` 续接时写入 archive 字段 `candorMetricsCrossReincarnation`、恢复花/送别进度，并重建 6→7/8 分支；旧日志没有快照时 **不写该字段**，导入端回退读取 localStorage，避免用全 0 覆盖本地光值历史。
 
-**周目静默门控**（`loop-unlock-gate.js` + `loop-branch-router.js`）：尾声「开启下一轮」时 `LoopUnlockGate.resolveNextLoopIndex(current)` 先经 `LoopBranchRouter` 处理 6→7/8、7↔8、8→9 与 9→10（`meta.readyForLoop10`），再对 catalog 数值过渡求值。catalog 要点：1→2 无条件；2→3 `max(cross gained,lost)>18`；3→4 本周目点亮≥1；4→5/5→6 本周目得失 sum≥6；8→9 跨轮回 `totalGained>50`（仅得分侧）；无 9→10 数值行。未达标 **停留当前周目**（无玩家提示）。**存档玩法字段**：`flowerInventory`（周目4+彻底点亮累计）、`liberationCount`（送花送别成功）、`meta.visitedLoopFlags` / `meta.reincarnationOrdinal` / `meta.readyForLoop10`。测试 bypass：`localStorage npc_test_mode=1` 且 `npc_unlock_gate_bypass=1`。
+**周目推进**（`loop-unlock-gate.js` + `loop-branch-router.js`）：尾声时 `LoopUnlockGate.resolveNextLoopIndex(current)` 优先使用调查结论，再经 `LoopBranchRouter` 处理 6→7/8、7↔8、8→9 与 9→10（`meta.readyForLoop10`），再对 catalog 数值过渡求值。catalog 要点：1→2 无条件；2→3 `max(cross gained,lost)>18`；3→4 本周目点亮≥1；4→5/5→6 本周目得失 sum≥6；8→9 跨轮回 `totalGained>50`（仅得分侧）；无 9→10 数值行。线索和对应门槛均未达标时，部分周目会重走本阶段，重复入场会写明当前周目。**存档玩法字段**：`flowerInventory`（周目4+彻底点亮累计）、`liberationCount`（送花送别成功）、`meta.visitedLoopFlags` / `meta.reincarnationOrdinal` / `meta.readyForLoop10`。测试 bypass：`localStorage npc_test_mode=1` 且 `npc_unlock_gate_bypass=1`。
 
 **跨轮回双心 UI**（`candor-heart-fx.js`）：`.scene-panel` 左上绿心/灰心分别显示 `crossReincarnation.totalGained` / `totalLost`；光值升/降时白点/黑碎片从当前 NPC 圆飞向对应心形；「再玩一次」与 CandorMetrics 同步归零；不显示本周目 `loop` 统计。
 
@@ -702,6 +705,14 @@ UI 端（`index.html` 内联）使用受控 HTML 渲染 `renderNotebookBodyHtml(
 ---
 
 ---
+
+### 8.6 调查路线与同周目重走
+
+调查使用 `StageCatalog` 的阶段 ID。对话层把调查话题中的固定问答写入当前对话，地点页面按证词和先前动作解锁下一步。每个 NPC 的自由聊天提示只补充自己这个阶段的证词。
+
+`LoopUnlockGate.resolveNextLoopIndex()` 先检查调查是否完成，再沿用角色反应和分支路由。第 6 周目继续按本轮光值得失分流到第 7 或第 8 周目，这两条路径的调查都能接入第 9 周目。第 10 周目调查补足尚未送别的人所需的花，正式结局由既有的三人送别触发。
+
+存档 `investigation` 包含各阶段的线索 ID 和看过终局的阶段，`repeat_stage` 标记同周目续接。调查和出入场会记录 `investigation_progress`，日志续查使用实际目的地，包括留在原周目和第 8 周目折回第 7 周目。旧存档缺少这些字段时，调查从该周目的空白进度开始。已看过的同周目静态演出可以缩短，日记与可变的 NPC 反应继续按原流程记录。
 
 ## 9. 审计日志体系 (Audit Log System)
 

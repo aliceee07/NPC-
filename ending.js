@@ -311,10 +311,8 @@
       } else {
         if (shouldShowFinalLoopEndingActions()) {
           setHint("选择下方操作，或翻阅笔记本");
-        } else if (endingRunMode === "loop10_cycle") {
-          setHint("点击任意位置，重新踏上这条街");
         } else {
-          setHint("点击任意位置，进入下一轮轮回");
+          setHint("点击任意位置继续");
         }
         setProgress(0);
       }
@@ -403,6 +401,18 @@
 
   /* ─── Epilogue screen ──────────────────────────────────────── */
 
+  function getNextLoopHint() {
+    if (endingRunMode === "loop10_cycle") return "点击屏幕，回到第 10 周目继续送别";
+    const current = getCurrentLoopIndex();
+    if (current > 6 && !window.Investigation?.resolveAdvance(current)) {
+      return "点击屏幕，进入下一轮轮回";
+    }
+    const target = resolveResumeLoopIndex();
+    return target === current
+      ? "点击屏幕，回到第 " + current + " 周目继续调查"
+      : "点击屏幕，进入第 " + target + " 周目";
+  }
+
   function buildEpilogueEl(data) {
     const wrap = document.createElement("div");
     wrap.className = "eo-epilogue-screen";
@@ -421,10 +431,19 @@
     } else {
       const nextHint = document.createElement("p");
       nextHint.className = "eo-next-loop-hint";
-      nextHint.textContent = endingRunMode === "loop10_cycle"
-        ? "点击屏幕，重新踏上这条街"
-        : "点击屏幕，进入下一轮轮回";
+      nextHint.textContent = getNextLoopHint();
       wrap.appendChild(nextHint);
+    }
+
+    const investigation = window.Investigation?.getCase();
+    if (investigation && !onFinalLoop) {
+      const note = document.createElement("p");
+      note.className = "eo-next-loop-hint";
+      const left = investigation.missingWitnesses.length + investigation.missingSite.length;
+      note.textContent = investigation.complete
+        ? "线索已经拼齐，可以带着结论继续。"
+        : "本周目还有 " + left + " 项待核对。已找到的线索会跟你回去。";
+      wrap.appendChild(note);
     }
 
     const actions = document.createElement("div");
@@ -903,6 +922,8 @@
       characters,
       summary:             endingState.loopSummary || "",
       notebook,
+      investigation:       window.Investigation?.exportProgress(),
+      repeat_stage:        legacyLoopIndex === getCurrentLoopIndex() && endingRunMode !== "loop10_final",
       flowerInventory:     typeof gameplay.flowerInventory === "number" ? gameplay.flowerInventory : 0,
       liberationCount:     typeof gameplay.liberationCount === "number" ? gameplay.liberationCount : 0,
       farewellCharIds:     Array.isArray(gameplay.farewellCharIds) ? gameplay.farewellCharIds.slice() : [],
@@ -1001,7 +1022,7 @@
       let ready10 = true;
       if (window.LoopReleaseGate && typeof window.LoopReleaseGate.getCachedVerdict === "function") {
         const v10 = window.LoopReleaseGate.getCachedVerdict("truth_to_farewell_10");
-        if (v10) ready10 = !!v10.allowed;
+        if (v10) ready10 = !!v10.allowed || window.Investigation?.resolveAdvance(9) === 10;
       }
       window.LoopState.setReadyForLoop10(ready10);
     }
@@ -1018,6 +1039,11 @@
     }
 
     const archive = buildArchiveObject(resumeLoopIndex);
+    window.Investigation?.checkpoint('transition', {
+      resume_loop_index: resumeLoopIndex,
+      is_replay: archive.repeat_stage,
+    });
+    if (archive.repeat_stage) setLoopTransitionStatus("回到第 " + currentIndex + " 周目，继续核对线索……");
 
     try {
       sessionStorage.setItem("npc_pending_loop", JSON.stringify(archive));
@@ -1044,6 +1070,7 @@
     abortEndingRequests("loop10-cycle-restart");
     const finalLoop = getFinalLoopIndex();
     const archive = buildArchiveObject(finalLoop);
+    window.Investigation?.checkpoint('transition', { resume_loop_index: finalLoop, is_replay: true });
     try {
       sessionStorage.setItem("npc_pending_loop", JSON.stringify(archive));
     } catch (err) {
@@ -2429,15 +2456,23 @@
     const p3Slots = stage3Entries.map((e) => e.slot);
     const showStage3NpcSlots = p3Slots.length > 0;
 
+    const endingSeen = window.Investigation?.noteEnding(currentLoopIndex);
+    const sameStage = endingRunMode === "loop10_cycle"
+      || (endingRunMode === "normal" && resolveResumeLoopIndex() === currentLoopIndex);
+    const compact = sameStage && (endingSeen || window.LoopState?.isRepeatedStage?.());
+    if (!compact || showStage3NpcSlots) {
+      enqueue({
+        type: "phase",
+        label: compact ? "这一轮再次结束" : "终局",
+        descs: compact ? ["熟悉的黑暗再一次落了下来。"] : [loopCopy.phase1, loopCopy.phase2, loopCopy.phase3],
+        slots: p3Slots,
+        showNpcSlots: showStage3NpcSlots,
+      });
+    }
     enqueue({
-      type: "phase",
-      label: "终局",
-      descs: [loopCopy.phase1, loopCopy.phase2, loopCopy.phase3],
-      slots: p3Slots,
-      showNpcSlots: showStage3NpcSlots,
+      type: "epilogue",
+      label: compact ? "再睁眼，你仍回到这同一天。" : getEpilogueLabel(),
     });
-
-    enqueue({ type: "epilogue", label: getEpilogueLabel() });
 
     endingState.stage1Results = {};
     endingState.stage2Results = {};

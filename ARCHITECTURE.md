@@ -29,6 +29,7 @@
 | 改某周目台词、对齐叙事 | [LOOP_CANON.md](docs/LOOP_CANON.md) | 双击 **`一键测试.bat`** → 周目对照页 |
 | 改对话 / AI / 颜色 | `dialogue/`、`characters.js` | `npc_test_mode=1` 跳周目 |
 | 改终局 / 日记流程 | `ending.js`、`notebook-config.js` | 同上 |
+| 改调查线索和地点 | `investigation-catalog.js`、`investigation.js` | `node scripts/investigation-smoke.js` |
 | 改进门条件 / 分支周目 | `loop-unlock-catalog.js`、`loop-branch-router.js` | 对照页「通关条件」 |
 | AI 周目放行 | `loop-release-gate.js`、[docs/RELEASE_GATE_PLAN.md](docs/RELEASE_GATE_PLAN.md) | 7/8→9、9→10；数值 fallback + AuditLog |
 | 架构级大改 | 本文 + [REFERENCE](docs/ARCHITECTURE_REFERENCE.md) | `node scripts/architecture-smoke.js` |
@@ -75,7 +76,8 @@ loop.js（选周目 / 续档）
 | 终局 | `ending.js` | 分屏叙事、结算、日记生成 |
 | 终局文案 | `loop-ending-copy.js` | phase1–3 / epilogue 按周目 |
 | 周目叙事 | `player-mastered-info.js`、`npc-loop-memory.js`、`notebook-config.js`、`loop-script.js` | 见 [LOOP_CANON](docs/LOOP_CANON.md) |
-| 门控 | `loop-unlock-catalog.js`、`loop-branch-router.js`、`loop-unlock-gate.js`、`loop-release-gate.js` | 静默进门；6→7/8 分支；AI release gate |
+| 调查 | `investigation-catalog.js`、`investigation.js`、`investigation-ui.js` | 按阶段的证词、地点、调查进度和推进入口 |
+| 门控 | `loop-unlock-catalog.js`、`loop-branch-router.js`、`loop-unlock-gate.js`、`loop-release-gate.js` | 调查解锁、6→7/8 分支和原有光值 / AI 判定 |
 | 审计 | `audit-log.js`、`log-restore.js` | NDJSON；续接存档；端口/API 对齐见 [REFERENCE §9.8](docs/ARCHITECTURE_REFERENCE.md#98-auditlog-与-logrestore-端口--api-对齐说明) |
 | 云端（可选） | `cloud-sync.js`、`save-adapter.js`、`backend/` | 登录与云存档 |
 

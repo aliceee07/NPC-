@@ -15,6 +15,10 @@
   /** 跨模块顺序约束：允许在 audit-log.js 之前插入新脚本，只要这些相对顺序仍成立。 */
   const ORDER_CONSTRAINTS = [
     ["characters.js", "dialogue/core.js"],
+    ["stage-catalog.js", "investigation-catalog.js"],
+    ["investigation-catalog.js", "investigation.js"],
+    ["investigation.js", "investigation-ui.js"],
+    ["investigation-ui.js", "dialogue/render.js"],
     ["audit-log.js", "loop-release-gate-copy.js"],
     ["loop-release-gate-copy.js", "loop-release-gate.js"],
     ["loop-release-gate.js", "log-restore.js"],
@@ -220,7 +224,10 @@
     const scriptPaths = getLocalExternalScriptPaths(scripts);
     const errors = [];
 
-    ["characters.js", "audit-log.js", "log-restore.js", "dialogue.js", "ending.js", "loop.js"].forEach((required) => {
+    [
+      "characters.js", "stage-catalog.js", "investigation-catalog.js", "investigation.js", "investigation-ui.js",
+      "audit-log.js", "log-restore.js", "dialogue.js", "ending.js", "loop.js",
+    ].forEach((required) => {
       if (scriptPaths.indexOf(required) < 0) {
         errors.push("Missing required script in index.html: " + required);
       }

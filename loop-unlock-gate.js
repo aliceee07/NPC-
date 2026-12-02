@@ -33,10 +33,17 @@
     return ctx;
   }
 
+  function canAdvanceByInvestigation(target) {
+    const investigation = window.Investigation;
+    if (!investigation) return false;
+    return investigation.resolveAdvance(target - 1) === target
+      || (target === 9 && investigation.resolveAdvance(7) === 9);
+  }
+
   function canEnterLoop(targetLoopIndex) {
     var target = Math.floor(Number(targetLoopIndex));
     if (!Number.isFinite(target) || target <= 1) return true;
-    if (isBypassEnabled()) return true;
+    if (isBypassEnabled() || canAdvanceByInvestigation(target)) return true;
 
     var catalog = window.LoopUnlockCatalog;
     var evaluator = window.ConditionEvaluator;
@@ -61,6 +68,9 @@
       return Math.min(current + 1, maxLoop);
     }
 
+    const investigationTarget = window.Investigation?.resolveAdvance(current);
+    if (Number.isInteger(investigationTarget)) return Math.min(investigationTarget, maxLoop);
+
     var ctx = buildCtx();
 
     if (window.LoopBranchRouter && typeof window.LoopBranchRouter.resolve === 'function') {
@@ -77,7 +87,7 @@
 
   function getBlockers(targetLoopIndex) {
     var target = Math.floor(Number(targetLoopIndex));
-    if (!Number.isFinite(target) || target <= 1) return [];
+    if (!Number.isFinite(target) || target <= 1 || canAdvanceByInvestigation(target)) return [];
 
     var catalog = window.LoopUnlockCatalog;
     var evaluator = window.ConditionEvaluator;

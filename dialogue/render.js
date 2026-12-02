@@ -161,6 +161,8 @@
         : "找找其他人";
     }
     syncQuickReplyUi(sending);
+    const charId = D.core.state.currentCharacterId;
+    window.InvestigationUI?.sync(charId, closed || ro || thinking || D.core.isPassed(charId));
   }
 
   function getCurrentLoopIndexForQuickReply() {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>流浪者与三个路人 - NPC Demo</title>
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/style.css?v=20261203" />
 </head>
 <body>
 
@@ -63,6 +63,21 @@
       <main class="app-main">
 
         <section class="scene-panel">
+          <div id="candor-heart-panel" class="candor-heart-panel" aria-label="跨轮回光值">
+            <div class="candor-heart candor-heart--gained">
+              <span class="candor-heart-icon" aria-hidden="true">♥</span>
+              <span id="candor-heart-gained-value" class="candor-heart-value">0</span>
+            </div>
+            <div class="candor-heart candor-heart--lost">
+              <span class="candor-heart-icon" aria-hidden="true">♥</span>
+              <span id="candor-heart-lost-value" class="candor-heart-value">0</span>
+            </div>
+            <div id="flower-inventory-panel" class="flower-inventory" hidden aria-label="可送出的花">
+              <span class="flower-inventory-icon" aria-hidden="true">✿</span>
+              <span id="flower-inventory-value" class="flower-inventory-value">0</span>
+            </div>
+          </div>
+          <div id="candor-particle-layer" class="candor-particle-layer" aria-hidden="true"></div>
           <div class="street">
             <div class="lane lane-top"></div>
             <div class="lane lane-bottom"></div>
@@ -81,6 +96,14 @@
               <span class="char-label">她</span>
             </div>
           </div>
+          <aside id="investigation-dock" class="investigation-dock" aria-label="调查" hidden>
+            <p id="investigation-dock-title"></p>
+            <p id="investigation-dock-status" aria-live="polite"></p>
+            <div class="investigation-dock-actions">
+              <button type="button" id="investigation-open" class="investigation-button" aria-haspopup="dialog">查阅线索</button>
+              <button type="button" id="investigation-place-entry" class="investigation-button" aria-haspopup="dialog" hidden></button>
+            </div>
+          </aside>
         </section>
 
         <section class="dialogue-panel">
@@ -96,6 +119,7 @@
           </div>
 
           <div class="dialogue-input-area">
+            <button type="button" id="investigation-topic" class="investigation-button investigation-topic" hidden></button>
             <div class="quick-replies" id="quick-replies" hidden>
               <button type="button" class="quick-reply-button" data-quick-slot="0"></button>
               <button type="button" class="quick-reply-button" data-quick-slot="1"></button>
@@ -171,34 +195,61 @@
 
   </div>
 
+  <dialog id="investigation-dialog" class="investigation-dialog" aria-labelledby="investigation-title">
+    <header class="investigation-dialog-header">
+      <h2 id="investigation-title">调查线索</h2>
+      <button type="button" id="investigation-close" class="investigation-button" aria-label="关闭调查">关闭</button>
+    </header>
+    <div class="investigation-dialog-content" id="investigation-content"></div>
+    <footer class="investigation-dialog-footer">
+      <button type="button" id="investigation-back" class="investigation-button">回到街上</button>
+    </footer>
+  </dialog>
+
   <!-- config.local.js 在 .gitignore 里，不会上传 GitHub；
        不存在时页面不报错，降级到输入框手动填写 -->
   <script src="/config.local.js" onerror="void 0"></script>
   <script src="/characters.js?v=20260520"></script>
   <script src="/stage-catalog.js?v=20260521"></script>
+  <script src="/investigation-catalog.js?v=20261203"></script>
+  <script src="/investigation.js?v=20261203"></script>
+  <script src="/investigation-ui.js?v=20261203"></script>
   <script src="/npc-loop-memory.js?v=20260521"></script>
+  <script src="/player-mastered-info.js?v=20261203"></script>
   <script src="/notebook-config.js?v=20260521"></script>
   <script src="/loop-script.js?v=20260521"></script>
   <script src="/progression-engine.js?v=20260521"></script>
   <script src="/ending-participation.js?v=20260519"></script>
+  <script src="/loop-ending-copy.js?v=20260602"></script>
   <!-- Phase 3：CloudSync / UserSession / SaveAdapter 在 audit-log 之前加载 -->
   <script src="/cloud-sync.js?v=20260521"></script>
   <script src="/user-session.js?v=20260521"></script>
   <script src="/save-adapter.js?v=20260521"></script>
-  <script src="/audit-log.js?v=20260521"></script>
-  <script src="/log-restore.js?v=20260528"></script>
+  <script src="/candor-metrics.js?v=20260531b"></script>
+  <script src="/candor-heart-fx.js?v=20260531b"></script>
+  <script src="/flower-inventory-ui.js?v=20260603"></script>
+  <script src="/condition-evaluator.js?v=20260531"></script>
+  <script src="/loop-unlock-catalog.js?v=20260602"></script>
+  <script src="/loop-branch-router.js?v=20260602"></script>
+  <script src="/loop-visit-tracker.js?v=20260602"></script>
+  <script src="/loop-unlock-gate.js?v=20261203"></script>
+  <script src="/loop-flower-actions.js?v=20260602"></script>
+  <script src="/audit-log.js?v=20261203"></script>
+  <script src="/loop-release-gate-copy.js?v=20260603"></script>
+  <script src="/loop-release-gate.js?v=20260603"></script>
+  <script src="/log-restore.js?v=20261203"></script>
   <script src="/dialogue/core.js?v=20261202"></script>
   <script src="/dialogue/output.js?v=20260527"></script>
   <script src="/dialogue/request.js?v=20260527"></script>
   <script src="/dialogue/provider.js?v=20260527"></script>
-  <script src="/dialogue/render.js?v=20261202"></script>
+  <script src="/dialogue/render.js?v=20261203"></script>
   <script src="/dialogue/audit.js?v=20260528"></script>
-  <script src="/dialogue/flow.js?v=20260528"></script>
-  <script src="/dialogue/settings.js?v=20260527"></script>
+  <script src="/dialogue/flow.js?v=20261203"></script>
+  <script src="/dialogue/settings.js?v=20261203"></script>
   <script src="/dialogue/public-api.js?v=20261202"></script>
   <script src="/dialogue.js?v=20260527"></script>
-  <script src="/ending.js?v=20260521"></script>
-  <script src="/loop.js?v=20260521"></script>
+  <script src="/ending.js?v=20261203"></script>
+  <script src="/loop.js?v=20261203"></script>
   <script src="/tools/player-agent/player-bridge.js"></script>
 
 
@@ -273,17 +324,21 @@
         return esc;
       }
 
-      function getHeaderLabelFor(entry, fallbackIndex) {
-        if (entry && typeof entry.headerLabel === 'string' && entry.headerLabel) {
-          return entry.headerLabel;
-        }
+      function getHeaderLabelFor(entry, pageIndex) {
         try {
-          if (window.NotebookConfig && typeof window.NotebookConfig.getTonePresetFor === 'function') {
-            var tone = window.NotebookConfig.getTonePresetFor(fallbackIndex);
-            if (tone && tone.headerLabel) return tone.headerLabel;
+          if (window.LoopState && typeof window.LoopState.getNotebookHeaderLabel === 'function') {
+            return window.LoopState.getNotebookHeaderLabel(entry, pageIndex);
           }
         } catch (_) {}
-        return '第 ' + fallbackIndex + ' 次轮回';
+        var page = (typeof pageIndex === 'number' && pageIndex >= 0) ? pageIndex + 1 : 1;
+        var loopIdx = (entry && typeof entry.loopIndex === 'number') ? entry.loopIndex : page;
+        try {
+          if (window.NotebookConfig && typeof window.NotebookConfig.isObfuscatedLoop === 'function' &&
+              window.NotebookConfig.isObfuscatedLoop(loopIdx)) {
+            return '轮回了不知道多少次……';
+          }
+        } catch (_) {}
+        return '轮回 ' + page;
       }
 
       function setNotebookRetryStatus(text, isError) {
@@ -347,8 +402,7 @@
         currentPage = pageIndex;
 
         var entry = entries[pageIndex] || {};
-        var fallbackIdx = (typeof entry.loopIndex === 'number') ? entry.loopIndex : (pageIndex + 1);
-        headerEl.textContent = getHeaderLabelFor(entry, fallbackIdx);
+        headerEl.textContent = getHeaderLabelFor(entry, pageIndex);
 
         var body = (typeof entry.body === 'string') ? entry.body : '';
         if (body.trim().length === 0) {
@@ -413,7 +467,7 @@
 
         renderNotebookPage(resolvePageIndex(pageOpt));
 
-        /* #4 第二周目首次开笔记本：笔写字动画 */
+        /* #4 第二周目首次开笔记本：笔写字动画（含 <del> 的页跳过，避免破坏划掉样式） */
         var li2 = getCurrentLoopIndexSafe();
         if (li2 === 2) {
           var firstOpenKey = 'npc_notebook_loop2_opened';
@@ -464,25 +518,24 @@
         if (openBtn && typeof openBtn.focus === 'function') openBtn.focus();
       }
 
+      function notebookBodyHasDelMarkup(html) {
+        return /<del\b/i.test(String(html || ''));
+      }
+
       /* #4 笔写字动画实现 */
       function runPenWriteAnimation() {
         var pageBodyEl = document.getElementById('notebook-page-body');
         if (!pageBodyEl) return;
-        var originalText = pageBodyEl.innerText || pageBodyEl.textContent || '';
-        if (!originalText.trim()) return;
+        var whitelistedHtml = pageBodyEl.innerHTML;
+        if (!whitelistedHtml.trim()) return;
+        if (notebookBodyHasDelMarkup(whitelistedHtml)) return;
 
-        /* 创建笔光标 */
+        var textContent = pageBodyEl.innerText || pageBodyEl.textContent || '';
+        if (!textContent.trim()) return;
+
         var pen = document.createElement('span');
         pen.className = 'nb-pen-cursor';
         pen.textContent = '✒️';
-        pageBodyEl.style.position = 'relative';
-        pageBodyEl.appendChild(pen);
-
-        /* 隐藏正文，准备打字机显示 */
-        var fullHtml = pageBodyEl.innerHTML;
-        /* 去掉笔元素再取文字 */
-        pageBodyEl.removeChild(pen);
-        var textContent = pageBodyEl.innerText || pageBodyEl.textContent || '';
         pageBodyEl.innerHTML = '';
         pageBodyEl.style.position = 'relative';
         pageBodyEl.appendChild(pen);
@@ -491,14 +544,16 @@
         wrapper.className = 'nb-typewriter-wrap';
         pageBodyEl.appendChild(wrapper);
 
-        /* 笔移入动画 */
         pen.classList.add('nb-pen-animating');
 
-        /* 打字机效果：每 40ms 显示一个字 */
         var chars = Array.from(textContent);
         var idx = 0;
-        var PEN_DELAY_MS = 800;  // 笔移动时间
+        var PEN_DELAY_MS = 800;
         var CHAR_INTERVAL_MS = 40;
+
+        function finishPenAnimation() {
+          pageBodyEl.innerHTML = whitelistedHtml;
+        }
 
         setTimeout(function startTyping() {
           var timer = setInterval(function () {
@@ -507,11 +562,8 @@
               idx++;
             } else {
               clearInterval(timer);
-              /* 笔淡出 */
               pen.style.opacity = '0';
-              setTimeout(function() {
-                if (pen.parentNode) pen.parentNode.removeChild(pen);
-              }, 400);
+              setTimeout(finishPenAnimation, 400);
             }
           }, CHAR_INTERVAL_MS);
         }, PEN_DELAY_MS);
@@ -594,6 +646,9 @@
         close: closeNotebook,
         isOpen: function () { return isOpen; },
         syncPanelVisibility: syncNotebookPanelVisibility,
+        renderNotebookBodyHtml: renderNotebookBodyHtml,
+        notebookBodyHasDelMarkup: notebookBodyHasDelMarkup,
+        runPenWriteAnimation: runPenWriteAnimation,
       };
 
       syncNotebookPanelVisibility();
@@ -609,50 +664,13 @@
 
       overlay.style.pointerEvents = 'none';
 
-      var INTRO_LINES_BY_LOOP = {
-        1: [
-          "你好像掉进了一个不知名的地方。",
-          "不记得自己从哪里来，也不知道要去哪里。",
-          "前面有几个人。",
-          "要不要过去说说话？",
-        ],
-        2: [
-          "你又一次回到了这个地方，我好像忘了告诉你什么了",
-          "拿上你的笔记本，你可以用它记录你看见的事情",
-          "再多看一眼吧，也许有些东西，你上一次走得太快没看清",
-          "现在，先写下上一周目的记录吧，也许我们会发现什么",
-        ],
-        3: [
-          "又回到原点",
-          "我好像想起了什么",
-          "不对，我是说你",
-          "要不要问问那个花店在哪里？",
-        ],
-        4: [
-          "又回来了。",
-          "这一次走得没那么慢了。",
-          "我终于想起来了。",
-          "……所以接下来，要做什么？",
-        ],
-        5: [
-          "又回来了。",
-          "这一次，我不打算再退。",
-          "你不感到痛苦吗？",
-          "——为什么还要一遍遍走这条街。",
-        ],
-        6: [
-          "又回来了。",
-          "我什么都想起来了。",
-          "可越想起来，越分不清——",
-          "到底什么才是真相？",
-        ],
-      };
-      var INTRO_LINES_DEFAULT = [
-        "又回来了。",
-        "我也数不清这是第几次了。",
-        "但是没关系，他们还在那里。",
-        "这次想问点什么？",
+      var INTRO_LINES_LOOP1 = [
+        "你好像掉进了一个不知名的地方。",
+        "不记得自己从哪里来，也不知道要去哪里。",
+        "前面有几个人。",
+        "要不要过去说说话？",
       ];
+      var INTRO_SHORT_LINE = "又回来了。";
 
       function resolveIntroLoopIndex() {
         if (typeof introLoopIndexOverride === 'number' &&
@@ -671,15 +689,14 @@
 
       function getIntroLinesArray() {
         var loopIdx = resolveIntroLoopIndex();
-        if (loopIdx === 1) return INTRO_LINES_BY_LOOP[1];
-        if (INTRO_LINES_BY_LOOP[loopIdx]) return INTRO_LINES_BY_LOOP[loopIdx];
-        if (loopIdx >= 7) return INTRO_LINES_DEFAULT;
-        return INTRO_LINES_DEFAULT;
+        if (loopIdx === 1) return INTRO_LINES_LOOP1;
+        return [INTRO_SHORT_LINE, "", "", ""];
       }
 
-      var TOTAL       = lines.length; // 4
-      var COOLDOWN    = 3000;         // 普通行 3s 自动推进
-      var FINAL_WAIT  = 10000;        // 最后一行后 10s 自动退场
+      var TOTAL       = lines.length;
+      var COOLDOWN    = 3000;
+      var FINAL_WAIT  = 10000;
+      var introShortMode = false;
 
       var shown       = -1;     // 当前已显示到第几行（-1 = 尚未显示任何行）
       var inFinalWait = false;  // 是否进入最终等待阶段
@@ -710,11 +727,25 @@
 
       function startIntroSequence() {
         resetIntroProgress();
+        var loopIdx = resolveIntroLoopIndex();
+        var repeatedStage = window.LoopState?.isRepeatedStage?.();
+        introShortMode = loopIdx >= 2 || repeatedStage;
+        overlay.classList.toggle('intro-fall-mode', introShortMode);
+        if (introShortMode) {
+          TOTAL = 1;
+          COOLDOWN = 2200;
+          FINAL_WAIT = repeatedStage ? 950 : 4500;
+        } else {
+          TOTAL = lines.length;
+          COOLDOWN = 3000;
+          FINAL_WAIT = 10000;
+        }
         applyIntroLines();
+        if (repeatedStage) lines[0].textContent = "又回到了第 " + loopIdx + " 周目。查到的线索还在。";
         overlay.style.pointerEvents = 'auto';
         setTimeout(function () {
-          if (!exiting) advance();
-        }, 700);
+          if (!exiting && shown < 0) advance();
+        }, repeatedStage ? 250 : introShortMode ? 900 : 700);
       }
 
       /* 由 loop.js 在周目选择遮罩关闭后调用（测试跳转 / 导入 / 续档等） */
@@ -723,6 +754,9 @@
           introLoopIndexOverride = Math.floor(loopIndex);
         } else {
           introLoopIndexOverride = null;
+        }
+        if (window.FlowerInventoryUi && typeof window.FlowerInventoryUi.sync === 'function') {
+          try { window.FlowerInventoryUi.sync(); } catch (_) { /* ignore */ }
         }
         startIntroSequence();
       };
@@ -770,7 +804,8 @@
             try {
               var li = (window.LoopState && typeof window.LoopState.getLoopIndex === 'function')
                 ? window.LoopState.getLoopIndex() : 1;
-              if (li >= 2 && window.NPCNotebookUi && typeof window.NPCNotebookUi.open === 'function') {
+              if (li >= 2 && !window.LoopState?.isRepeatedStage?.()
+                  && window.NPCNotebookUi && typeof window.NPCNotebookUi.open === 'function') {
                 setTimeout(function() { window.NPCNotebookUi.open({ page: 'last' }); }, 200);
               }
             } catch (_) {}
@@ -1065,15 +1100,32 @@
       /* ─────────────────────────────────────────────────────────────
          主流程入口（页面加载后执行）
       ───────────────────────────────────────────────────────────── */
-      function startApp() {
+      async function prepareLoggedInRestore() {
+        if (!window.UserSession || !window.UserSession.isLoggedIn()) return;
+        if (!window.SaveAdapter || typeof window.SaveAdapter.load !== 'function') return;
+        try {
+          if (sessionStorage.getItem('npc_pending_loop')) return;
+        } catch (_) {}
+        try {
+          var result = await window.SaveAdapter.load();
+          if (!result || !result.ok) {
+            console.warn('[startup] SaveAdapter.load failed:', result && result.error);
+          }
+        } catch (err) {
+          console.warn('[startup] SaveAdapter.load error:', err);
+        }
+      }
+
+      async function startApp() {
+        await prepareLoggedInRestore();
         if (window.LoopState && typeof window.LoopState.start === 'function') {
           window.LoopState.start();
         }
       }
 
       if (shouldSkipLogin()) {
-        // 本地/已登录：直接启动游戏
-        startApp();
+        // 本地/已登录：直接启动游戏；已登录时先尝试拉取云端存档
+        void startApp();
       } else {
         // 显示登录遮罩，登录完成后启动游戏
         showLoginFlow(startApp);

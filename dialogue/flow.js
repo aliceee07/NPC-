@@ -104,6 +104,17 @@
     D.render.updateInputState(D.core.isCurrentCharacterThinking());
   }
 
+  function askInvestigationQuestion() {
+    const charId = D.core.state.currentCharacterId;
+    if (!charId || D.core.state.readOnly || D.core.isPassed(charId)
+        || D.core.isCharacterClosed(charId) || D.core.isCharacterThinking(charId)) return;
+    const interview = window.Investigation?.hearWitness(charId);
+    if (!interview) return;
+    appendMessage('user', interview.question);
+    appendMessage('model', interview.reply);
+    D.render.updateInputState(false);
+  }
+
   async function dispatchPlayerTurn(content) {
     const trimmed = String(content || "").trim();
     if (!trimmed) return;
@@ -153,6 +164,8 @@
             requestedCharId
           ) || "";
       }
+      const investigationBlock = window.Investigation?.formatDialogueBlock(loopIdxForInfo, requestedCharId);
+      if (investigationBlock) masteredInfoBlock = [masteredInfoBlock, investigationBlock].filter(Boolean).join("\n\n");
     } catch (_) {
       masteredInfoBlock = "";
     }
@@ -391,6 +404,7 @@
     tryAdvanceUnlock,
     switchCharacter,
     dispatchPlayerTurn,
+    askInvestigationQuestion,
     handleSend,
   };
 })();
