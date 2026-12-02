@@ -1,0 +1,5 @@
+phase_a_4 integration complete 2026-05-29
+deliverables: grounding_loop.py, grounding_benchmark.py, main.py Grounding tab, README
+eval: PASS — see phase_a_eval.md
+pytest: 26 passed
+benchmark smoke: 1 round perception-only OK

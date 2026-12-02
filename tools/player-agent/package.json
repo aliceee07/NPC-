@@ -1,0 +1,14 @@
+{
+  "name": "npc-player-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:player": "tsx src/runner.ts",
+    "sync:harness": "node scripts/sync-harness-html.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

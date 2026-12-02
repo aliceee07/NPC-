@@ -1,6 +1,54 @@
 (function () {
   const D = window.NPCDialogue = window.NPCDialogue || {};
 
+  function dialoguePayloadForDisplay(result) {
+    if (!result || typeof result !== "object") return result;
+    const copy = { ...result };
+    delete copy.__npcMeta;
+    return copy;
+  }
+
+  function extractPartialParsedFromMeta(meta) {
+    if (!meta || !meta.rawJson) return null;
+    const raw = meta.rawJson;
+    const text =
+      (raw.choices &&
+        raw.choices[0] &&
+        raw.choices[0].message &&
+        raw.choices[0].message.content) ||
+      (raw.candidates &&
+        raw.candidates[0] &&
+        raw.candidates[0].content &&
+        raw.candidates[0].content.parts &&
+        raw.candidates[0].content.parts
+          .filter(function (p) { return !p.thought; })
+          .map(function (p) { return p.text || ""; })
+          .join("")) ||
+      "";
+    if (!text) return null;
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      return { _unparsed_content: text };
+    }
+  }
+
+  function logDialogueAiOutput(label, { result, meta, error }) {
+    const failProvider = D.core.getApiProvider();
+    const context = {
+      provider: failProvider,
+      model: D.core.getModelName(),
+    };
+    D.output.appendAiOutput({
+      label,
+      error: error ? D.request.formatErrorDetail(error, context) : undefined,
+      thinking: meta && meta.thinking ? meta.thinking : null,
+      rawJson: meta && meta.rawJson ? meta.rawJson : null,
+      parsed: result != null ? dialoguePayloadForDisplay(result) : null,
+      usage: meta && meta.usage ? meta.usage : null,
+    });
+  }
+
   function appendMessageForCharacter(charId, role, content) {
     const id = charId;
     if (!id) return;
@@ -92,6 +140,22 @@
     D.render.setSending(true);
     const _auditT0 = Date.now();
     const _auditMsgsSent = history.slice();
+    let masteredInfoBlock = "";
+    try {
+      const loopIdxForInfo = D.render.getCurrentLoopIndexForQuickReply();
+      if (
+        window.PlayerMasteredInfo &&
+        typeof window.PlayerMasteredInfo.formatDialogueBlock === "function"
+      ) {
+        masteredInfoBlock =
+          window.PlayerMasteredInfo.formatDialogueBlock(
+            loopIdxForInfo,
+            requestedCharId
+          ) || "";
+      }
+    } catch (_) {
+      masteredInfoBlock = "";
+    }
     try {
       let testModeActive = false;
       try {
@@ -117,32 +181,112 @@
         result = await D.provider.callGemini({
           label: `${character.name} · 对话`,
           systemPrompt: character.systemPrompt,
+          masteredInfoBlock,
           messages: history,
           responseSchema: schema,
           signal: controller.signal,
           fetchTimeoutMs: D.core.API_FETCH_TIMEOUT_DIALOGUE_MS,
+          deferSidebarLog: true,
         });
       }
 
       if (controller.signal.aborted) return;
       if (D.core.state.activeRequests[requestedCharId] !== controller) return;
 
+      const sidebarLabel = `${character.name} · 对话`;
+      const responseMeta = (result && result.__npcMeta) || {};
+
       if (!result || !result.reply) {
-        throw new Error("AI 响应缺少 reply 字段。");
+        const validationErr = new Error("AI 响应缺少 reply 字段。");
+        logDialogueAiOutput(sidebarLabel, {
+          result,
+          meta: responseMeta,
+          error: validationErr,
+        });
+        D.audit.recordDialogueError({
+          requestedCharId,
+          character,
+          trimmed,
+          auditMsgsSent: _auditMsgsSent,
+          schema,
+          err: validationErr,
+          auditT0: _auditT0,
+          responseMeta,
+        });
+        appendMessageForCharacter(
+          requestedCharId,
+          "error",
+          `请求失败：${D.request.formatErrorSummary(validationErr)}`
+        );
+        return;
       }
       if (typeof result.touched !== "boolean" || typeof result.closing_signal !== "boolean") {
-        throw new Error("AI 响应缺少 touched 或 closing_signal 字段。");
+        const validationErr = new Error("AI 响应缺少 touched 或 closing_signal 字段。");
+        logDialogueAiOutput(sidebarLabel, {
+          result,
+          meta: responseMeta,
+          error: validationErr,
+        });
+        D.audit.recordDialogueError({
+          requestedCharId,
+          character,
+          trimmed,
+          auditMsgsSent: _auditMsgsSent,
+          schema,
+          err: validationErr,
+          auditT0: _auditT0,
+          responseMeta,
+        });
+        appendMessageForCharacter(
+          requestedCharId,
+          "error",
+          `请求失败：${D.request.formatErrorSummary(validationErr)}`
+        );
+        return;
       }
 
       if (!String(result.reply).trim()) {
+        logDialogueAiOutput(sidebarLabel, { result, meta: responseMeta });
         appendMessageForCharacter(requestedCharId, "error", "对方没有返回可显示的回复，请稍后再试。");
         return;
       }
 
+      logDialogueAiOutput(sidebarLabel, { result, meta: responseMeta });
+
       appendMessageForCharacter(requestedCharId, "model", result.reply);
 
       const touched = result.touched === true;
+      const prevCandor = character.currentCandor || 0;
       const updated = window.NPCConfig.stepCandorAndColor(character, touched);
+      if (window.CandorMetrics && typeof window.CandorMetrics.recordStep === "function") {
+        window.CandorMetrics.recordStep(
+          requestedCharId,
+          prevCandor,
+          updated.currentCandor || 0
+        );
+      }
+      try {
+        const maxC = updated.maxCandor || (window.NPCConfig && window.NPCConfig.MAX_CANDOR) || 6;
+        const nextC = updated.currentCandor || 0;
+        const loopIdx = D.render.getCurrentLoopIndexForQuickReply();
+        if (
+          nextC >= maxC
+          && prevCandor < maxC
+          && loopIdx >= 4
+          && window.LoopState
+          && typeof window.LoopState.addFlower === "function"
+        ) {
+          window.LoopState.addFlower(1);
+          appendMessageForCharacter(requestedCharId, "system", "你感到什么东西亮起来了，像是多了一束可以送出的花。");
+        }
+      } catch (_) { /* ignore flower award */ }
+      if (window.CandorHeartFx && typeof window.CandorHeartFx.playStep === "function") {
+        window.CandorHeartFx.playStep(
+          requestedCharId,
+          prevCandor,
+          updated.currentCandor || 0
+        );
+      }
       const idx = D.core.state.characters.findIndex((c) => c.id === character.id);
       if (idx >= 0) D.core.state.characters[idx] = updated;
 
@@ -180,6 +324,7 @@
         result,
         presetMock,
         auditT0: _auditT0,
+        masteredInfoBlock,
       });
     } catch (err) {
       if (D.request.isLocalAbortError(err, controller)) {
@@ -194,16 +339,24 @@
         schema,
         err,
         auditT0: _auditT0,
+        responseMeta: err.__npcMeta || null,
       });
       console.error(`[dialogue.js] ${requestedCharId} turn failed`, err);
       const failProvider = D.core.getApiProvider();
-      D.output.appendAiOutput({
-        label: `${character.name} · 对话`,
-        error: D.request.formatErrorDetail(err, {
-          provider: failProvider,
-          model: D.core.getModelName(),
-        }),
-      });
+      const errMeta = err.__npcMeta || null;
+      if (!err._providerSidebarLogged) {
+        D.output.appendAiOutput({
+          label: `${character.name} · 对话`,
+          error: D.request.formatErrorDetail(err, {
+            provider: failProvider,
+            model: D.core.getModelName(),
+          }),
+          rawJson: errMeta && errMeta.rawJson ? errMeta.rawJson : null,
+          thinking: errMeta && errMeta.thinking ? errMeta.thinking : null,
+          usage: errMeta && errMeta.usage ? errMeta.usage : null,
+          parsed: extractPartialParsedFromMeta(errMeta),
+        });
+      }
       appendMessageForCharacter(
         requestedCharId,
         "error",

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>周目叙事对照 · NPC</title>
+  <style>
+    :root {
+      --bg: #1a1b1e;
+      --panel: #25262b;
+      --text: #e8e8e8;
+      --muted: #9aa0a6;
+      --accent: #7eb8da;
+      --border: #3d3f44;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+    header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    h1 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .toolbar label { color: var(--muted); margin-right: 4px; }
+    .tabs button, .char-tabs button {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .tabs button.active, .char-tabs button.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 20px; }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+    section h2 {
+      margin: 0;
+      padding: 10px 14px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      background: rgba(126, 184, 218, 0.08);
+      border-bottom: 1px solid var(--border);
+    }
+    .block { padding: 12px 14px; white-space: pre-wrap; word-break: break-word; }
+    .block p { margin: 0 0 8px; }
+    .block p:last-child { margin-bottom: 0; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .qr-item { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border); }
+    .qr-item:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    .empty { color: var(--muted); font-style: italic; }
+    footer { padding: 20px; text-align: center; color: var(--muted); font-size: 12px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>周目叙事对照</h1>
+    <div class="toolbar">
+      <span class="muted">周目</span>
+      <div class="tabs" id="loop-tabs"></div>
+      <span class="muted" style="margin-left:12px">角色</span>
+      <div class="char-tabs" id="char-tabs"></div>
+    </div>
+  </header>
+  <main id="main"></main>
+  <footer>
+    配置源见 <a href="../../docs/LOOP_CANON.md">docs/LOOP_CANON.md</a> · 改配置后刷新本页
+  </footer>
+
+  <script src="../../characters.js"></script>
+  <script src="../../stage-catalog.js"></script>
+  <script src="../../npc-loop-memory.js"></script>
+  <script src="../../player-mastered-info.js"></script>
+  <script src="../../notebook-config.js"></script>
+  <script src="../../loop-script.js"></script>
+  <script src="../../loop-ending-copy.js"></script>
+  <script src="../../loop-unlock-catalog.js"></script>
+  <script src="../../loop-branch-router.js"></script>
+  <script src="../../ending-participation.js"></script>
+
+  <script>
+    (function () {
+      var INTRO_LOOP1 = [
+        "你好像掉进了一个不知名的地方。",
+        "不记得自己从哪里来，也不知道要去哪里。",
+        "前面有几个人。",
+        "要不要过去说说话？",
+      ];
+      var INTRO_SHORT = "又回来了。";
+
+      var currentLoop = 1;
+      var currentChar = "char1";
+      var charIds = ["char1", "char2", "char3"];
+      var charNames = { char1: "小一", char2: "小二", char3: "三三" };
+
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+      }
+
+      function section(title, htmlOrText, isHtml) {
+        var s = el("section");
+        s.appendChild(el("h2", null, title));
+        var b = el("div", "block");
+        if (isHtml) b.innerHTML = htmlOrText;
+        else b.textContent = htmlOrText || "（无）";
+        s.appendChild(b);
+        return s;
+      }
+
+      function describeGate(from, to) {
+        var catalog = window.LoopUnlockCatalog;
+        if (!catalog) return "（未加载 catalog）";
+        if (from === 5 && to === 6) {
+          var t = catalog.getTransition(5, 6);
+          return formatTransition(5, 6, t);
+        }
+        if (from === 6 && (to === 7 || to === 8)) {
+          return "周目 6 结束后：本周目失分 > 得分 → 7（dissolution_a），否则 → 8（dissolution_b）；7↔8 可互换重玩。";
+        }
+        if (from === 8 && to === 9) {
+          return formatTransition(8, 9, catalog.getTransition(8, 9))
+            + "；LoopReleaseGate：AI 释然+放下为主，跨周目获得>50 为兜底（可审计）。";
+        }
+        if (from === 9 && to === 10) {
+          return "周目 9 终局 runLoopMemory 后 LoopReleaseGate（truth_to_farewell_10）→ meta.readyForLoop10；无 catalog 数值行。";
+        }
+        var tr = catalog.getTransition(from, to);
+        return formatTransition(from, to, tr);
+      }
+
+      function formatTransition(from, to, tr) {
+        if (!tr || !tr.conditions || !tr.conditions.length) {
+          if (from === 1 && to === 2) return "1 → 2：无条件";
+          return from + " → " + to + "：（无 catalog 行）";
+        }
+        var parts = [];
+        tr.conditions.forEach(function (c) {
+          var p = c.params || {};
+          if (c.type === "cross_max_side_gt") {
+            parts.push("跨轮回 max(获得,失去) > " + (p.value || "?"));
+          } else if (c.type === "loop_fully_lit_count_gte") {
+            parts.push("本周目彻底点亮 ≥ " + (p.value || "?") + " 人");
+          } else if (c.type === "loop_light_delta_sum_gte") {
+            parts.push("本周目光值得失合计 ≥ " + (p.value || "?"));
+          } else if (c.type === "cross_gained_gt") {
+            parts.push("跨轮回获得侧 > " + (p.value || "?") + "（失分不计）");
+          } else {
+            parts.push(c.type + " " + JSON.stringify(p));
+          }
+        });
+        return from + " → " + to + "：" + parts.join("；");
+      }
+
+      function gateBlock(loop) {
+        var lines = [];
+        if (loop === 1) {
+          lines.push("起始周目，无进门条件。");
+          lines.push("出门：" + describeGate(1, 2));
+        } else {
+          lines.push("进门：" + describeGate(loop - 1, loop));
+          if (loop < 10) lines.push("出门：" + describeGate(loop, loop + 1));
+          else lines.push("最终周目：终局后「打开笔记本 / 再玩一次」。");
+        }
+        return lines.join("\n");
+      }
+
+      function introBlock(loop) {
+        if (loop === 1) return INTRO_LOOP1.join("\n");
+        return INTRO_SHORT + "（周目 2+ 短入场）";
+      }
+
+      function notebookBlock(loop) {
+        if (!window.NotebookConfig) return "（未加载）";
+        var p = window.NotebookConfig.getTonePresetFor(loop, { isFirstVisit: true });
+        if (!p) return "（无预设）";
+        return (
+          "emotion: " + (p.emotion || "") + "\n\n" +
+          "infoSnippet: " + (p.infoSnippet || "") + "\n\n" +
+          "addendum: " + (p.notebookPromptAddendum || "")
+        );
+      }
+
+      function endingBlock(loop) {
+        if (!window.LoopEndingCopy) return "（未加载 loop-ending-copy.js）";
+        var c = window.LoopEndingCopy.getEndingCopyForLoop(loop);
+        return (
+          "phase1: " + c.phase1 + "\n\n" +
+          "phase2: " + c.phase2 + "\n\n" +
+          "phase3: " + c.phase3 + "\n\n" +
+          "epilogue: " + c.epilogue
+        );
+      }
+
+      function masteredBlock(loop, charId) {
+        if (!window.PlayerMasteredInfo) return "（未加载）";
+        var sec = window.PlayerMasteredInfo.getSectionsFor(loop, charId);
+        var parts = [];
+        if (sec.publicStreet) parts.push("【轨1·共同街景】\n" + sec.publicStreet);
+        if (sec.selfBeforeMeet) parts.push("【轨2·遇见她之前】\n" + sec.selfBeforeMeet);
+        if (sec.reincarnation) parts.push("【轨2·轮回模糊 6–8】\n" + sec.reincarnation);
+        if (sec.realityGuilt) parts.push("【轨2·现实与愧疚 9–10】\n" + sec.realityGuilt);
+        return parts.join("\n\n") || "（无）";
+      }
+
+      function memoryBlock(loop, charId) {
+        if (!window.NPCLoopMemory) return "（未加载）";
+        var t = window.NPCLoopMemory.getStaticPatchFor(charId, loop);
+        return t || "（null · 1–3 / 10 或无补丁）";
+      }
+
+      function quickReplyBlock(loop, charId) {
+        if (!window.LoopScript) return "（未加载）";
+        var bucket = window.LoopScript.QUICK_REPLIES_BY_LOOP[loop];
+        if (!bucket || !bucket[charId]) return "（无）";
+        var html = "";
+        bucket[charId].forEach(function (item, i) {
+          var mock = item.mock || {};
+          var reply = String(mock.reply || "").slice(0, 120);
+          html +=
+            '<div class="qr-item"><strong>选项 ' + (i + 1) + "：</strong>" +
+            escapeHtml(item.text) +
+            '<br><span class="muted">mock 首段：</span>' +
+            escapeHtml(reply) + (mock.reply && mock.reply.length > 120 ? "…" : "") +
+            "</div>";
+        });
+        return html;
+      }
+
+      function sceneBlock(charId) {
+        var cfg = window.NPCConfig;
+        if (!cfg || !cfg.baseCharacters) return "（未加载 characters.js）";
+        var c = cfg.baseCharacters.find(function (x) { return x.id === charId; });
+        if (!c || !c.systemPrompt) return "（无）";
+        var m = c.systemPrompt.match(/【此刻场景背景】\n([\s\S]*?)\n\n【/);
+        return m ? m[1].trim() : c.systemPrompt.slice(0, 200) + "…";
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      function render() {
+        var main = document.getElementById("main");
+        main.innerHTML = "";
+        var stage = window.StageCatalog
+          ? window.StageCatalog.getByLegacyIndex(currentLoop)
+          : null;
+        main.appendChild(
+          section(
+            "概览",
+            "stageId: " + (stage ? stage.stageId : "?") +
+              " · order " + (stage ? stage.order : "?") +
+              " · 角色 " + charNames[currentChar]
+          )
+        );
+        main.appendChild(section("通关 / 进门条件", gateBlock(currentLoop)));
+        main.appendChild(section("入场 intro", introBlock(currentLoop)));
+        main.appendChild(section("主角日记（firstVisit）", notebookBlock(currentLoop)));
+        main.appendChild(section("终局演出（主角）", endingBlock(currentLoop)));
+        main.appendChild(
+          section("掌握的信息（注入对话）", masteredBlock(currentLoop, currentChar))
+        );
+        main.appendChild(
+          section("潜意识静态补丁", memoryBlock(currentLoop, currentChar))
+        );
+        var qr = quickReplyBlock(currentLoop, currentChar);
+        main.appendChild(section("Quick reply + mock", qr, true));
+        main.appendChild(section("角色基底场景", sceneBlock(currentChar)));
+      }
+
+      function buildTabs() {
+        var loopTabs = document.getElementById("loop-tabs");
+        var charTabs = document.getElementById("char-tabs");
+        for (var i = 1; i <= 10; i++) {
+          (function (n) {
+            var b = el("button", n === currentLoop ? "active" : null, String(n));
+            b.addEventListener("click", function () {
+              currentLoop = n;
+              document.querySelectorAll(".tabs button").forEach(function (x) {
+                x.classList.toggle("active", Number(x.textContent) === n);
+              });
+              render();
+            });
+            loopTabs.appendChild(b);
+          })(i);
+        }
+        charIds.forEach(function (cid) {
+          var b = el("button", cid === currentChar ? "active" : null, charNames[cid]);
+          b.addEventListener("click", function () {
+            currentChar = cid;
+            document.querySelectorAll(".char-tabs button").forEach(function (x) {
+              x.classList.toggle("active", x.textContent === charNames[cid]);
+            });
+            render();
+          });
+          charTabs.appendChild(b);
+        });
+      }
+
+      buildTabs();
+      render();
+    })();
+  </script>
+</body>
+</html>

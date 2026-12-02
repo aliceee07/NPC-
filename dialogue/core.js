@@ -79,6 +79,17 @@
     return state.passedChars.includes(charId);
   }
 
+  function isEndingCharacter(onLoop10) {
+    if (!onLoop10) {
+      return state.currentCharacterId === PLAYABLE_ORDER[PLAYABLE_ORDER.length - 1];
+    }
+    for (let i = PLAYABLE_ORDER.length - 1; i >= 0; i -= 1) {
+      const charId = PLAYABLE_ORDER[i];
+      if (!isPassed(charId)) return state.currentCharacterId === charId;
+    }
+    return false;
+  }
+
   function isLocalDevOrigin() {
     if (typeof location === "undefined") return false;
     return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(
@@ -116,6 +127,7 @@
       prev.push(entry);
       localStorage.setItem(key, JSON.stringify(prev.slice(-40)));
     } catch (_) {}
+    if (!isLocalDevOrigin()) return;
     fetch("http://127.0.0.1:7764/ingest/6b2fbdd3-d339-4a3a-8619-adf10e031bda", {
       method: "POST",
       headers: {
@@ -147,6 +159,7 @@
     isCharacterClosed,
     isUnlocked,
     isPassed,
+    isEndingCharacter,
     isLocalDevOrigin,
     getSiliconFlowApiUrl,
     debugLog,

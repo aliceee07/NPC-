@@ -17,8 +17,9 @@ description: NPC项目任务审查技能。当收到新的代码修改任务时�
 
 必须按顺序读取以下文件：
 
-1. `ARCHITECTURE.md` 全文 — 了解模块结构、全局变量约定、加载顺序、已知技术债与警告
-2. `index.html` 全文 — 确认 `<script>` 当前加载顺序与 DOM 节点
+1. `ARCHITECTURE.md` 全文 — 人类入口（分层、约束、LOOP CANON 指针）
+2. 按任务范围阅读 `docs/ARCHITECTURE_REFERENCE.md` 相关节（完整 script 顺序、陷阱、数据流等）
+3. `index.html` 全文 — 确认 `<script>` 当前加载顺序与 DOM 节点
 
 > **若以上任一必读文件不存在，立即输出 BLOCK，不得跳过或继续执行后续步骤。**
 

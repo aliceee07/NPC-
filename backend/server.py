@@ -46,6 +46,7 @@ MAX_LOG_BODY_BYTES = 2 * 1024 * 1024  # 2 MB 单条上限
 ALLOWED_LOG_FEATURES = {
     "dialogue_npc", "api_connectivity_test", "ending_stage3",
     "loop_memory", "subconscious_settlement", "diary_generation", "artifact_registry",
+    "candor_metrics_snapshot", "release_gate_assessment",
 }
 FEATURE_RE = re.compile(r"^[a-z0-9_]+$")
 
@@ -104,6 +105,7 @@ def init_db(conn: sqlite3.Connection):
             current_stage_id     TEXT,
             completed_stage_ids  TEXT,
             legacy_loop_index    INTEGER,
+            archive_json         TEXT,
             mutable_subconscious TEXT,
             dialogue_histories   TEXT,
             notebook_pages       TEXT,
@@ -118,6 +120,11 @@ def init_db(conn: sqlite3.Connection):
             saved_at   TEXT NOT NULL
         );
     """)
+    existing_cols = {
+        row["name"] for row in conn.execute("PRAGMA table_info(saves)").fetchall()
+    }
+    if "archive_json" not in existing_cols:
+        conn.execute("ALTER TABLE saves ADD COLUMN archive_json TEXT")
     conn.commit()
 
 
@@ -223,6 +230,13 @@ class SaveObject(BaseModel):
     summary: Optional[str] = None
     ran_at: Optional[str] = None
     session_id: Optional[str] = None
+    flowerInventory: Optional[int] = None
+    liberationCount: Optional[int] = None
+    meta: Optional[dict] = None
+    candorMetricsCrossReincarnation: Optional[dict] = None
+
+    class Config:
+        extra = "allow"
 
 
 # ────────────────────────────────────────────────────────────
@@ -307,6 +321,12 @@ async def load_save(user_id: str, request: Request):
         return {"ok": True, "save": None, "updated_at": None}
 
     save = dict(row)
+    if save.get("archive_json"):
+        try:
+            archive = json.loads(save["archive_json"])
+            return {"ok": True, "save": archive, "updated_at": save.get("updated_at")}
+        except Exception:
+            pass
     # JSON 字段反序列化
     for field in ("completed_stage_ids", "mutable_subconscious", "notebook_pages"):
         if save.get(field):
@@ -337,21 +357,23 @@ async def push_save(user_id: str, body: SaveObject, request: Request):
     now_iso = datetime.now(timezone.utc).isoformat()
     body_dict = body.dict()
 
-    completed_ids_json = json.dumps(body_dict.get("completed_stage_ids") or [])
+    archive_json = json.dumps(body_dict, ensure_ascii=False)
+    completed_ids_json = json.dumps(body_dict.get("completed_stage_ids") or [], ensure_ascii=False)
     mutable_json = json.dumps(body_dict.get("mutableSubconscious") or body_dict.get("characters") or {})
-    notebook_json = json.dumps(body_dict.get("notebook") or [])
+    notebook_json = json.dumps(body_dict.get("notebook") or [], ensure_ascii=False)
     legacy_loop = body_dict.get("legacy_loop_index") or body_dict.get("loop_index")
 
     db.execute("""
         INSERT INTO saves
           (user_id, archive_version, current_stage_id, completed_stage_ids,
-           legacy_loop_index, mutable_subconscious, notebook_pages, session_id, updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?)
+           legacy_loop_index, archive_json, mutable_subconscious, notebook_pages, session_id, updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(user_id) DO UPDATE SET
           archive_version      = excluded.archive_version,
           current_stage_id     = excluded.current_stage_id,
           completed_stage_ids  = excluded.completed_stage_ids,
           legacy_loop_index    = excluded.legacy_loop_index,
+          archive_json         = excluded.archive_json,
           mutable_subconscious = excluded.mutable_subconscious,
           notebook_pages       = excluded.notebook_pages,
           session_id           = excluded.session_id,
@@ -362,6 +384,7 @@ async def push_save(user_id: str, body: SaveObject, request: Request):
         body_dict.get("current_stage_id"),
         completed_ids_json,
         legacy_loop,
+        archive_json,
         mutable_json,
         notebook_json,
         body_dict.get("session_id"),
@@ -387,6 +410,11 @@ async def export_save(user_id: str, request: Request):
         raise HTTPException(status_code=404, detail="No save found")
 
     save = dict(row)
+    if save.get("archive_json"):
+        try:
+            return json.loads(save["archive_json"])
+        except Exception:
+            pass
     for field in ("completed_stage_ids", "mutable_subconscious", "notebook_pages"):
         if save.get(field):
             try:

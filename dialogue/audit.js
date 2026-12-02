@@ -31,6 +31,7 @@
           result,
           presetMock,
           auditT0,
+          masteredInfoBlock,
         } = params;
 
         const { mockSource, status } = resolveDialogueMockSource(presetMock);
@@ -53,6 +54,8 @@
             character_id: requestedCharId,
             player_input: trimmed,
             effective_system_prompt: character.systemPrompt,
+            mastered_info_block: masteredInfoBlock || "",
+            mastered_info_char_id: requestedCharId || "",
             messages_sent: auditMsgsSent,
             response_schema: schema,
             raw_ai_output: JSON.stringify(result),
@@ -90,12 +93,17 @@
           schema,
           err,
           auditT0,
+          responseMeta,
         } = params;
 
         const loopIdx =
           window.LoopState && typeof window.LoopState.getLoopIndex === "function"
             ? window.LoopState.getLoopIndex()
             : 1;
+
+        const meta = responseMeta || err.__npcMeta || null;
+        const rawOutput =
+          meta && meta.rawJson != null ? JSON.stringify(meta.rawJson) : null;
 
         const logId = await window.AuditLog.write(
           "dialogue_npc",
@@ -105,7 +113,7 @@
             effective_system_prompt: character ? character.systemPrompt : null,
             messages_sent: auditMsgsSent,
             response_schema: schema,
-            raw_ai_output: null,
+            raw_ai_output: rawOutput,
             parsed_reply: null,
             parsed_touched: null,
             parsed_closing_signal: null,

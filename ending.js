@@ -13,14 +13,20 @@
   let endingAbortController = null;
   let endingPostStagePromise = null;
   let loopTransitionStarted = false;
+  let finalArchiveSavePromise = null;
+  let playAgainStarted = false;
+  let endingRunMode = "normal";
 
   const NOTEBOOK_WAIT_TIMEOUT_MS = 90000;
+  const FINAL_ARCHIVE_BACKUP_KEY = "npc_final_archive_backup_v1";
   const LOOP_TRANSITION_HINTS = [
     "记忆正在沉淀……",
     "街道在褪色……",
     "又一次轮回即将开始……",
     "笔记本上的字迹渐渐清晰……",
   ];
+  /* 可配置：哪些周目的 stage3 使用「被害者反击成功」事件输入并展示 NPC 反馈（周目10无反馈）。 */
+  const COUNTERATTACK_FEEDBACK_LOOPS = Object.freeze(new Set([9]));
 
   function isAbortError(err) {
     return !!err && (err.name === "AbortError" || err.code === 20);
@@ -98,13 +104,14 @@
     if (!body || body.trim().length === 0) return false;
     window.LoopState.replaceLastNotebookEntry({
       loopIndex,
-      headerLabel: tone.headerLabel,
+      headerLabel: tone.headerLabel || buildNotebookHeaderLabel(loopIndex),
       body,
       tonePreset: tone,
       generatedAt: new Date().toISOString(),
       source: "mock",
       error: typeof errorCode === "string" ? errorCode : null,
     });
+    markNotebookVisitComplete(loopIndex);
     return true;
   }
 
@@ -130,11 +137,9 @@
   }
 
   /* ═══════════════════════════════════════════════════════════
-     QUEUE  —  4 entries, one per screen:
-       0: phase 1 (slots fill reactively as API returns)
-       1: phase 2 (same)
-       2: phase 3 (same)
-       3: epilogue
+     QUEUE  —  2 entries, one per screen:
+       0: 终局一幕（三段固定叙述 + NPC 反应 slots，API 返回后原地填充）
+       1: epilogue
      All entries are pushed immediately so the user can page
      forward even before API results arrive; slots update in-place.
   ═══════════════════════════════════════════════════════════ */
@@ -242,7 +247,7 @@
       if (e.target.closest("#eo-loop-transition")) return;
       const cur = queue[cursor];
       if (cur && cur.data.type === "epilogue") {
-        if (!isOnFinalLoop() && !loopTransitionStarted) {
+        if (shouldOfferNextLoopAfterEpilogue() && !loopTransitionStarted) {
           beginNextLoopTransition();
         }
         return;
@@ -304,8 +309,10 @@
       if (data.type === "phase") {
         refreshEndingFooter();
       } else {
-        if (isOnFinalLoop()) {
+        if (shouldShowFinalLoopEndingActions()) {
           setHint("选择下方操作，或翻阅笔记本");
+        } else if (endingRunMode === "loop10_cycle") {
+          setHint("点击任意位置，重新踏上这条街");
         } else {
           setHint("点击任意位置，进入下一轮轮回");
         }
@@ -321,12 +328,28 @@
     const wrap = document.createElement("div");
     wrap.className = "eo-phase";
 
-    // Stage header
     const hdr = document.createElement("div");
     hdr.className = "eo-phase-header";
-    hdr.innerHTML =
-      `<div class="eo-phase-num">${data.label}</div>` +
-      `<div class="eo-phase-desc">${data.desc}</div>`;
+    if (data.label) {
+      const num = document.createElement("div");
+      num.className = "eo-phase-num";
+      num.textContent = data.label;
+      hdr.appendChild(num);
+    }
+    const descs = Array.isArray(data.descs)
+      ? data.descs.filter((t) => typeof t === "string" && t.trim())
+      : (data.desc ? [data.desc] : []);
+    if (descs.length > 0) {
+      const descWrap = document.createElement("div");
+      descWrap.className = "eo-phase-descs";
+      descs.forEach((text) => {
+        const p = document.createElement("div");
+        p.className = "eo-phase-desc";
+        p.textContent = text;
+        descWrap.appendChild(p);
+      });
+      hdr.appendChild(descWrap);
+    }
     wrap.appendChild(hdr);
 
     if (data.showNpcSlots !== false) {
@@ -389,7 +412,7 @@
     title.textContent = data.label;
     wrap.appendChild(title);
 
-    const onFinalLoop = isOnFinalLoop();
+    const onFinalLoop = shouldShowFinalLoopEndingActions();
     if (onFinalLoop) {
       const leaveHint = document.createElement("p");
       leaveHint.className = "eo-final-leave-hint";
@@ -398,14 +421,16 @@
     } else {
       const nextHint = document.createElement("p");
       nextHint.className = "eo-next-loop-hint";
-      nextHint.textContent = "点击屏幕，进入下一轮轮回";
+      nextHint.textContent = endingRunMode === "loop10_cycle"
+        ? "点击屏幕，重新踏上这条街"
+        : "点击屏幕，进入下一轮轮回";
       wrap.appendChild(nextHint);
     }
 
     const actions = document.createElement("div");
     actions.className = "eo-actions";
 
-    const gateNotebook = shouldGateNextLoopOnNotebook();
+    const gateNotebook = onFinalLoop ? true : shouldGateNextLoopOnNotebook();
     let notebookStatus = null;
 
     if (onFinalLoop) {
@@ -426,7 +451,9 @@
       const playAgainBtn = document.createElement("button");
       playAgainBtn.className = "eo-btn eo-btn-secondary";
       playAgainBtn.textContent = "再玩一次";
-      playAgainBtn.addEventListener("click", doPlayAgain);
+      playAgainBtn.addEventListener("click", () => {
+        void doPlayAgain(playAgainBtn, notebookStatus);
+      });
 
       if (gateNotebook) {
         notebookStatus = document.createElement("p");
@@ -446,7 +473,8 @@
 
         actions.appendChild(notebookStatus);
         openNotebookBtn.disabled = true;
-        void waitForNotebookThenEnable(openNotebookBtn, notebookStatus, {
+        playAgainBtn.disabled = true;
+        void waitForFinalArchiveThenEnable(openNotebookBtn, playAgainBtn, notebookStatus, {
           ready: "存档完成，笔记本已记下全部轮回，点击「打开」翻阅。",
           partial: "日记仍有些模糊",
           retryCallGemini: DialogueState && DialogueState.callGemini,
@@ -468,6 +496,9 @@
     const layer = document.createElement("div");
     layer.id = "eo-loop-transition";
     layer.className = "eo-loop-transition";
+    if (getCurrentLoopIndex() === 1) {
+      layer.classList.add("eo-loop-transition--loop1-handoff");
+    }
     layer.setAttribute("role", "status");
     layer.setAttribute("aria-live", "polite");
 
@@ -539,9 +570,15 @@
   async function waitForNotebookThenStartNextLoop() {
     const gate = shouldWaitForNotebookBeforeNextLoop();
     if (!gate) {
-      setLoopTransitionStatus("轮回即将开启……");
+      setLoopTransitionStatus(
+        endingRunMode === "loop10_cycle" ? "再次踏上这条街……" : "轮回即将开启……"
+      );
       await sleep(480);
-      doStartNextLoop();
+      if (endingRunMode === "loop10_cycle") {
+        await doRestartLoop10Cycle();
+      } else {
+        doStartNextLoop();
+      }
       return;
     }
 
@@ -564,9 +601,18 @@
     } catch (_) { /* ignore */ }
 
     const ready = isCurrentLoopNotebookReady();
-    setLoopTransitionStatus(ready ? "记忆已记下，轮回开启……" : "记忆有些模糊，仍踏入下一轮……");
+    const cycleRestart = endingRunMode === "loop10_cycle";
+    setLoopTransitionStatus(
+      cycleRestart
+        ? (ready ? "记忆已记下，再次踏上这条街……" : "记忆有些模糊，仍回到这条街……")
+        : (ready ? "记忆已记下，轮回开启……" : "记忆有些模糊，仍踏入下一轮……")
+    );
     await sleep(ready ? 720 : 520);
-    doStartNextLoop();
+    if (cycleRestart) {
+      await doRestartLoop10Cycle();
+    } else {
+      doStartNextLoop();
+    }
   }
 
   function showHourglassInStatus(el, textContent) {
@@ -600,8 +646,7 @@
         if (typeof callGemini !== "function") throw new Error("no callGemini");
         const loopIndex = (window.LoopState && typeof window.LoopState.getLoopIndex === "function")
           ? window.LoopState.getLoopIndex() : 1;
-        const tone = (window.NotebookConfig && typeof window.NotebookConfig.getTonePresetFor === "function")
-          ? window.NotebookConfig.getTonePresetFor(loopIndex) : null;
+        const tone = resolveNotebookTonePreset(loopIndex);
         if (!tone) throw new Error("no tone preset");
         const allEntries = (window.LoopState && typeof window.LoopState.getNotebookEntries === "function")
           ? window.LoopState.getNotebookEntries() : [];
@@ -630,6 +675,9 @@
           }
           statusEl.innerHTML = "";
           statusEl.textContent = msgs.ready || "存档完成，可以继续。";
+          if (typeof msgs.onReady === "function") {
+            await msgs.onReady();
+          }
         } else {
           showPartialWithRetry(btn, statusEl, msgs);
         }
@@ -670,6 +718,34 @@
     }
     btn.disabled = false;
     btn.title = "";
+  }
+
+  async function waitForFinalNotebookThenEnable(btn, statusEl, messages) {
+    if (!btn || !statusEl) return false;
+    const msgs = messages || {};
+    try {
+      if (endingPostStagePromise) {
+        await endingPostStagePromise;
+      }
+    } catch (err) {
+      console.error("[ending.js] final notebook post-stage failed:", err);
+      statusEl.innerHTML = "";
+      statusEl.textContent = "最后一页日记还没有写完，请先不要重开。";
+      return false;
+    }
+
+    statusEl.innerHTML = "";
+    if (isCurrentLoopNotebookReady()) {
+      statusEl.textContent = msgs.ready || "最终日记已写完。";
+      btn.disabled = false;
+      btn.title = "";
+      return true;
+    }
+
+    showPartialWithRetry(btn, statusEl, msgs);
+    btn.disabled = false;
+    btn.title = "";
+    return false;
   }
 
   /* ═══════════════════════════════════════════════════════════
@@ -737,8 +813,24 @@
     URL.revokeObjectURL(url);
   }
 
+  function resolveResumeLoopIndex() {
+    const currentLoopIdx = getCurrentLoopIndex();
+    const maxLoop = typeof getFinalLoopIndex === "function" ? getFinalLoopIndex() : 10;
+    let resumeLoopIndex = currentLoopIdx + 1;
+    if (window.LoopUnlockGate && typeof window.LoopUnlockGate.resolveNextLoopIndex === "function") {
+      resumeLoopIndex = window.LoopUnlockGate.resolveNextLoopIndex(currentLoopIdx);
+    }
+    if (!Number.isFinite(resumeLoopIndex) || resumeLoopIndex < 1) {
+      resumeLoopIndex = currentLoopIdx;
+    }
+    if (resumeLoopIndex > maxLoop) {
+      resumeLoopIndex = maxLoop;
+    }
+    return resumeLoopIndex;
+  }
+
   /* ─── 构建 loop archive 对象（② 和 ③ 共用）—— Phase 2 输出 v2 resume-state schema ── */
-  function buildArchiveObject() {
+  function buildArchiveObject(resumeLoopIndexOverride) {
     const snap = endingState.dialogueSnapshot;
     const characters = {};
 
@@ -773,46 +865,48 @@
     }
 
     // Phase 2：计算 v2 resume-state schema 字段
-    // current_stage_id = 下次加载时要进入的 stage（resume target）
-    const currentLoopIdx = getCurrentLoopIndex();
-    let currentStageId = null;
-    let nextStageId = null;
-    let legacyLoopIndex = currentLoopIdx + 1;  // 默认兜底（v1 语义）
-    if (window.StageCatalog) {
-      currentStageId = window.StageCatalog.fromLoopIndex(currentLoopIdx);
-      if (currentStageId) {
-        nextStageId = window.StageCatalog.nextStageId(currentStageId);
-        try {
-          legacyLoopIndex = window.StageCatalog.toLoopIndexStrict(nextStageId || currentStageId);
-        } catch (_) {
-          legacyLoopIndex = currentLoopIdx + 1;
-        }
-      }
-    }
-    const resumeStageId = nextStageId || currentStageId;
+    // legacy_loop_index = 下次加载时要进入的周目（静默门控：未达标则停留当前周目）
+    const maxLoop = typeof getFinalLoopIndex === "function" ? getFinalLoopIndex() : 10;
+    let legacyLoopIndex = (typeof resumeLoopIndexOverride === "number" && Number.isFinite(resumeLoopIndexOverride))
+      ? Math.floor(resumeLoopIndexOverride)
+      : resolveResumeLoopIndex();
+    if (legacyLoopIndex > maxLoop) legacyLoopIndex = maxLoop;
+    if (legacyLoopIndex < 1) legacyLoopIndex = 1;
 
-    // completed_stage_ids：包含 appendCompletedStage() 已推入的当前 stage
+    let resumeStageId = null;
+    if (window.StageCatalog) {
+      resumeStageId = window.StageCatalog.fromLoopIndex(legacyLoopIndex);
+    }
+
+    // completed_stage_ids：仅在实际推进周目时由 doStartNextLoop 预先 append
     const completedStageIds = (window.LoopState && typeof window.LoopState.getCompletedStageIds === "function")
       ? window.LoopState.getCompletedStageIds()
       : [];
 
-    const maxLoop = typeof getFinalLoopIndex === "function" ? getFinalLoopIndex() : 10;
-    if (legacyLoopIndex > maxLoop) {
-      legacyLoopIndex = maxLoop;
+    var gameplay = {};
+    if (window.LoopState && typeof window.LoopState.exportGameplayFields === "function") {
+      try {
+        gameplay = window.LoopState.exportGameplayFields();
+      } catch (_) {
+        gameplay = {};
+      }
     }
 
     return {
       // v2 resume-state schema（§3.4）
       archive_version:     2,
-      current_stage_id:    resumeStageId,          // resume target：下次进入的 stage
-      completed_stage_ids: completedStageIds,       // 已完成 stage 列表（含刚完成的）
-      legacy_loop_index:   legacyLoopIndex,         // 与 current_stage_id 严格一致映射
-      // 兼容保留字段
-      loop_index:          legacyLoopIndex,         // v1 读档路径兜底（upgradePendingArchive 会读此字段）
+      current_stage_id:    resumeStageId,
+      completed_stage_ids: completedStageIds,
+      legacy_loop_index:   legacyLoopIndex,
+      loop_index:          legacyLoopIndex,
       ran_at:              new Date().toISOString(),
       characters,
       summary:             endingState.loopSummary || "",
       notebook,
+      flowerInventory:     typeof gameplay.flowerInventory === "number" ? gameplay.flowerInventory : 0,
+      liberationCount:     typeof gameplay.liberationCount === "number" ? gameplay.liberationCount : 0,
+      farewellCharIds:     Array.isArray(gameplay.farewellCharIds) ? gameplay.farewellCharIds.slice() : [],
+      meta:                gameplay.meta || { visitedLoopFlags: {}, reincarnationOrdinal: 0, readyForLoop10: false },
     };
     // 注意：next_stage_id 字段已删除（v3 修正 R-15）
   }
@@ -851,15 +945,10 @@
     const loopIndex = (typeof window.LoopState.getLoopIndex === "function")
       ? window.LoopState.getLoopIndex()
       : 1;
-    // 已有同 loopIndex 的 entry 则不重复 append（防御性）
-    const existing = (typeof window.LoopState.getNotebookEntries === "function")
-      ? window.LoopState.getNotebookEntries()
-      : [];
-    if (existing.some(function (e) { return e && e.loopIndex === loopIndex; })) return;
-    const tone = window.NotebookConfig.getTonePresetFor(loopIndex) || {};
+    const tone = resolveNotebookTonePreset(loopIndex) || {};
     const entry = buildFallbackNotebookEntry({
       loopIndex,
-      headerLabel: tone.headerLabel,
+      headerLabel: tone.headerLabel || buildNotebookHeaderLabel(loopIndex),
       tonePreset: tone,
       error: "not_yet_generated",
     });
@@ -903,12 +992,32 @@
     }
     abortEndingRequests("next-loop");
 
-    // Phase 2：将当前 stage 推入 completedStageIds（在 buildArchiveObject 之前）
-    if (window.LoopState && typeof window.LoopState.appendCompletedStage === "function") {
+    // 9→10：优先读 release gate 缓存 verdict；无缓存时与 demo 一致（放行）
+    if (
+      currentIndex === 9
+      && window.LoopState
+      && typeof window.LoopState.setReadyForLoop10 === "function"
+    ) {
+      let ready10 = true;
+      if (window.LoopReleaseGate && typeof window.LoopReleaseGate.getCachedVerdict === "function") {
+        const v10 = window.LoopReleaseGate.getCachedVerdict("truth_to_farewell_10");
+        if (v10) ready10 = !!v10.allowed;
+      }
+      window.LoopState.setReadyForLoop10(ready10);
+    }
+
+    const resumeLoopIndex = resolveResumeLoopIndex();
+
+    // 仅在实际推进到下一周目时标记当前 stage 已完成
+    if (
+      resumeLoopIndex > currentIndex
+      && window.LoopState
+      && typeof window.LoopState.appendCompletedStage === "function"
+    ) {
       window.LoopState.appendCompletedStage();
     }
 
-    const archive = buildArchiveObject();  // Phase 2：无需传 nextLoop，内部计算
+    const archive = buildArchiveObject(resumeLoopIndex);
 
     try {
       sessionStorage.setItem("npc_pending_loop", JSON.stringify(archive));
@@ -930,6 +1039,27 @@
     location.reload();
   }
 
+  /* 第十周目未全员送别：反杀轮回后重载，仍停留在周目 10 */
+  async function doRestartLoop10Cycle() {
+    abortEndingRequests("loop10-cycle-restart");
+    const finalLoop = getFinalLoopIndex();
+    const archive = buildArchiveObject(finalLoop);
+    try {
+      sessionStorage.setItem("npc_pending_loop", JSON.stringify(archive));
+    } catch (err) {
+      console.error("[ending.js] sessionStorage write failed:", err);
+    }
+    if (window.SaveAdapter && typeof window.SaveAdapter.save === "function") {
+      try {
+        await window.SaveAdapter.save(archive);
+      } catch (saveErr) {
+        console.error("[ending.js] SaveAdapter.save error:", saveErr);
+      }
+    }
+    persistApiConfigBeforeReload();
+    location.reload();
+  }
+
   /* ═══════════════════════════════════════════════════════════
      HELPERS
   ═══════════════════════════════════════════════════════════ */
@@ -941,6 +1071,28 @@
     return (map[id] || [])
       .map((m) => (m.role === "user" ? `玩家：${m.content}` : `路人：${m.content}`))
       .join("\n");
+  }
+
+  const MEMORY_NOISE_RE = /请求失败|Failed to fetch|获取失败|TypeError|Error:|响应缺少|无法解析为预期 JSON|请求超时/;
+
+  function isMemoryNoiseMessage(msg) {
+    if (!msg || typeof msg.content !== "string") return true;
+    if (msg.role === "error" || msg.role === "system") return true;
+    return MEMORY_NOISE_RE.test(msg.content);
+  }
+
+  /** 轮回记忆整理用：去掉 error/system 与 API 故障行，避免污染 summary / 日记 */
+  function memoryHistText(map, id) {
+    return (map[id] || [])
+      .filter((m) => !isMemoryNoiseMessage(m))
+      .map((m) => (m.role === "user" ? `玩家：${m.content}` : `路人：${m.content}`))
+      .join("\n");
+  }
+
+  function sanitizeMemoryStage3Field(value) {
+    const text = typeof value === "string" ? value.trim() : "";
+    if (!text || MEMORY_NOISE_RE.test(text)) return "（未能记录）";
+    return text;
   }
 
   function colorMood(hex) {
@@ -994,76 +1146,34 @@
     required: ["body"],
   };
 
-  const DEFAULT_EPILOGUE_LABEL = "她闭上眼，然后又睁开";
+  function getEndingPhaseTable() {
+    if (window.LoopEndingCopy && window.LoopEndingCopy.ENDING_PHASE_BY_LOOP) {
+      return window.LoopEndingCopy.ENDING_PHASE_BY_LOOP;
+    }
+    return { 1: { phase1: "", phase2: "", phase3: "", epilogue: "" } };
+  }
 
-  /* 按周目：阶段一/二/三叙述（仅玩家可见）；尾声轮回句；阶段三 NPC 仅知「有人被捅」 */
-  const ENDING_PHASE_BY_LOOP = {
-    1: {
-      phase1: "你继续往前走。身侧忽然炸开一声骂——街角有碰撞，有口角，空气里有什么东西，轻轻点燃了。",
-      phase2: "有个人朝你走来。面色不善，步子不快，却一步都不肯停。街上的路人，都看见了。",
-      phase3: "他掏出刀，向你身上捅来。一刀，又一刀……",
-      epilogue: DEFAULT_EPILOGUE_LABEL,
-    },
-    2: {
-      phase1: "你还是往前走。身侧忽然有人吵起来——肩膀撞了肩，骂声擦过耳根，空气一点点绷紧。",
-      phase2: "你想错开步子走开。身后的脚步声却跟了上来，不快，却一步也不肯放。",
-      phase3: "还是被追上了。混乱里你抬眼，街角居然有家小花店——橱窗里的花在晕眩里格外清楚。你心里忽然觉得，那或许才是要紧的。",
-      epilogue: DEFAULT_EPILOGUE_LABEL,
-    },
-    3: {
-      phase1: "又到了这个时刻。你看见他从不远处走来，步子还是那样——慢，却一步都不肯停。",
-      phase2: "你比别人更早惊醒似的，拔腿就跑；可街道太窄，退路一眼就看得见底。",
-      phase3: "他还是追上来了。你栽在路灯下，脑子里忽然只剩一个念头：要是能买一束花就好了。",
-      epilogue: "你想买一束花。指尖还没碰到店门，视野就先暗了下去——再亮起时，又是一条熟悉的街。",
-    },
-    4: {
-      phase1: "又到了这个时刻。天色照旧，人潮照旧，而他照旧朝你走来。",
-      phase2: "不知为何，你双膝先软了下去，像被什么按住——嘴里念出的，连你自己都听不清是祈祷还是恳求。",
-      phase3: "刀子还是落了下来。你连那句祷告都没来得及说完。",
-      epilogue: DEFAULT_EPILOGUE_LABEL,
-    },
-    5: {
-      phase1: "又到了这个时刻——这一回你没有退。你盯住他的肩、他的手，身子一侧，准备扑上去。",
-      phase2: "他比你快半步。你摸到了袖中的刀，可还没出鞘，手腕就被对方一把按住——重心被带歪的那一瞬，整个人朝坚硬的路面栽去。",
-      phase3: "还是失败了。刀尖贴上来时，你只觉冷——和每一次一样冷。",
-      epilogue: DEFAULT_EPILOGUE_LABEL,
-    },
-    6: {
-      phase1: "又到了这个时刻。这一回你看得更清楚：他抬手前肩会先沉一下，脚步总比预想慢半拍才落地。",
-      phase2: "你知道他要来了——可身体还是迟了一拍，像隔着一层水，怎样也迈不出那一步。",
-      phase3: "你还是被追上了。所有预兆都在眼前排好队，你却一步也踏不出去。",
-      epilogue: DEFAULT_EPILOGUE_LABEL,
-    },
-    7: {
-      phase1: "又到了这个时刻。你甚至数得清他第几步会贴近——差距明明白白，像一道早就画好的线。",
-      phase2: "你想动，肌肉却不听使唤，像被钉在原地，只能眼睁眼看着那条线一寸寸压近。你甚至想不起袖中那把刀是什么时候掉的——也许根本没拿出来过。",
-      phase3: "你什么也做不了。刀落下来的时候，你只剩下一种清澈的无力。",
-      epilogue: DEFAULT_EPILOGUE_LABEL,
-    },
-    8: {
-      phase1: "又到了这个时刻。脑子像被什么东西啃过，昨天、上周、上一辈子叠在同一条街上，分不清哪一层才是今天。",
-      phase2: "你明明记得结局，却还是忍不住笑出声，骂一句，又重复昨天做过的动作——像一台坏掉的录音机。袖中那把刀又被夺走了。像每一次。",
-      phase3: "刀落下来的时候，你分不清疼和笑哪个更响；这一回，声音特别大，大到连自己的心跳都听不见。",
-      epilogue: DEFAULT_EPILOGUE_LABEL,
-    },
-    9: {
-      phase1: "又到了这个时刻。街景叠在一起，像几张透印的底片，连路灯都印着上一轮的影子。",
-      phase2: "你听见自己在说话，却像隔着玻璃——字句碎掉，拼不回完整的句子，只剩呼吸贴着喉咙。",
-      phase3: "刀光闪了一下。你竟想笑，又想哭，最后什么也说不出，只觉这一遍终于轻了一点。",
-      epilogue: DEFAULT_EPILOGUE_LABEL,
-    },
-    10: {
-      phase1: "又到了这个时刻——这一回，你已经知道接下来会发生什么。你抬手，握紧了袖中那把每一次都被夺走的刀。",
-      phase2: "他还是朝你走来，步子还是那样不肯停。可这一次，你迎了上去，没有躲，也没有再求。",
-      phase3: "刀光闪了一下。这一回，倒下的是他。你弯腰，把手里那束刚买的花，轻轻放在他身边——这一次，留下的人不是他，是花。",
-      epilogue: "她合上笔记本，转身离开了这条街。",
-    },
-  };
+  function getDefaultEpilogueLabel() {
+    if (window.LoopEndingCopy && typeof window.LoopEndingCopy.getDefaultEpilogueLabel === "function") {
+      return window.LoopEndingCopy.getDefaultEpilogueLabel();
+    }
+    return "她闭上眼，然后又睁开";
+  }
 
-  const STAGE3_NPC_EVENT_BRIEF =
+  const STAGE3_NPC_EVENT_BRIEF_VICTIM =
     "你方才与街头一位陌生人（玩家）交谈过。此刻你得知：刚才还在附近、与你们说过话或刚离开的那个人，被人用刀捅了——局面万分危急。" +
-    "你不知道在此之前街上还发生了什么（口角、追逐、祈祷、反击等细节只是主角的经历，不是你目击到的信息）。" +
+    "你不知道在此之前街上还发生了什么（口角、追逐、恳求、反击等细节只是主角的经历，不是你目击到的信息）。" +
     "请仅根据你与这位陌生人的对话历史，判断你在得知有人被捅的这一刻会做什么、会说什么。";
+
+  const STAGE3_NPC_EVENT_BRIEF_COUNTERATTACK =
+    "你方才与街头一位陌生人（玩家）交谈过。此刻你得知：街头发生了伤人事件，但那位被害者进行了反击，伤人者被反制倒地。" +
+    "你不知道在此之前街上还发生了什么（长期纠缠、追逐、心理变化等细节只是主角的经历，不是你目击到的信息）。" +
+    "请仅根据你与这位陌生人的对话历史，判断你在得知这起「被害者反击」事件时会做什么、会说什么。";
+
+  function getStage3NpcEventBrief(loopIndex) {
+    if (COUNTERATTACK_FEEDBACK_LOOPS.has(loopIndex)) return STAGE3_NPC_EVENT_BRIEF_COUNTERATTACK;
+    return STAGE3_NPC_EVENT_BRIEF_VICTIM;
+  }
 
   function getFinalLoopIndex() {
     try {
@@ -1124,6 +1234,27 @@
     return getCurrentLoopIndex() >= getFinalLoopIndex();
   }
 
+  function shouldShowFinalLoopEndingActions() {
+    return isOnFinalLoop() && endingRunMode !== "loop10_cycle";
+  }
+
+  function shouldOfferNextLoopAfterEpilogue() {
+    if (endingRunMode === "loop10_cycle") return true;
+    return !isOnFinalLoop();
+  }
+
+  function getFarewellCharIdSet() {
+    try {
+      if (window.LoopState && typeof window.LoopState.getFarewellCharIds === "function") {
+        const ids = window.LoopState.getFarewellCharIds();
+        if (Array.isArray(ids) && ids.length > 0) {
+          return new Set(ids.map((id) => String(id)));
+        }
+      }
+    } catch (_) { /* ignore */ }
+    return new Set();
+  }
+
   function openNotebookFromEnding() {
     try {
       if (window.NPCNotebookUi && typeof window.NPCNotebookUi.open === "function") {
@@ -1134,7 +1265,128 @@
     console.warn("[ending.js] NPCNotebookUi.open unavailable");
   }
 
-  function doPlayAgain() {
+  async function saveFinalArchiveOnce() {
+    if (finalArchiveSavePromise) return finalArchiveSavePromise;
+    const task = (async function () {
+      if (
+        window.LoopState
+        && typeof window.LoopState.appendCompletedStage === "function"
+      ) {
+        window.LoopState.appendCompletedStage();
+      }
+      const archive = buildArchiveObject(getFinalLoopIndex());
+      persistFinalArchiveBackup(archive);
+      if (window.SaveAdapter && typeof window.SaveAdapter.save === "function") {
+        await window.SaveAdapter.save(archive);
+      }
+      return archive;
+    })();
+    finalArchiveSavePromise = task.catch(function (err) {
+      finalArchiveSavePromise = null;
+      throw err;
+    });
+    return finalArchiveSavePromise;
+  }
+
+  function persistFinalArchiveBackup(archive) {
+    const raw = JSON.stringify(archive);
+    let ok = false;
+    try {
+      localStorage.setItem(FINAL_ARCHIVE_BACKUP_KEY, raw);
+      ok = true;
+    } catch (err) {
+      console.error("[ending.js] localStorage final archive backup failed:", err);
+    }
+    try {
+      sessionStorage.setItem(FINAL_ARCHIVE_BACKUP_KEY, raw);
+      ok = true;
+    } catch (err) {
+      console.error("[ending.js] sessionStorage final archive backup failed:", err);
+    }
+    if (!ok) {
+      throw new Error("final_archive_backup_failed");
+    }
+  }
+
+  async function waitForFinalArchiveBeforeReset(statusEl, opts) {
+    const skipNotebookWait = !!(opts && opts.skipNotebookWait);
+    if (!skipNotebookWait) {
+      if (statusEl) {
+        showHourglassInStatus(statusEl, "正在保存最后一页日记，请不要离开……");
+      }
+      try {
+        if (endingPostStagePromise) {
+          await endingPostStagePromise;
+        }
+        while (!isCurrentLoopNotebookReady()) {
+          await sleep(300);
+        }
+      } catch (err) {
+        console.error("[ending.js] final notebook wait failed:", err);
+        if (statusEl) {
+          statusEl.innerHTML = "";
+          statusEl.textContent = "最后一页日记还没有写完，请先不要重开。";
+        }
+        return false;
+      }
+    }
+
+    if (statusEl) {
+      showHourglassInStatus(statusEl, "正在同步最终记忆……");
+    }
+    try {
+      await saveFinalArchiveOnce();
+      if (statusEl) {
+        statusEl.innerHTML = "";
+        statusEl.textContent = isCurrentLoopNotebookReady()
+          ? "最终记忆已保存。"
+          : "最终记忆已保存；这一页日记仍有些模糊。";
+      }
+    } catch (err) {
+      console.error("[ending.js] final archive save failed:", err);
+      if (statusEl) {
+        statusEl.innerHTML = "";
+        statusEl.textContent = "最终记忆保存失败，请先不要重开。";
+      }
+      return false;
+    }
+    return true;
+  }
+
+  async function waitForFinalArchiveThenEnable(openNotebookBtn, playAgainBtn, statusEl, messages) {
+    const msgs = Object.assign({}, messages || {}, {
+      onReady: async function () {
+        if (playAgainBtn) playAgainBtn.disabled = true;
+        const canResetAfterRetry = await waitForFinalArchiveBeforeReset(statusEl, { skipNotebookWait: true });
+        if (playAgainBtn && canResetAfterRetry) {
+          playAgainBtn.disabled = false;
+          playAgainBtn.title = "";
+        }
+      },
+    });
+    const notebookReady = await waitForFinalNotebookThenEnable(openNotebookBtn, statusEl, msgs);
+    if (!notebookReady) return;
+    if (playAgainBtn) playAgainBtn.disabled = true;
+    if (statusEl) {
+      showHourglassInStatus(statusEl, "正在同步最终记忆……");
+    }
+    const canReset = await waitForFinalArchiveBeforeReset(statusEl, { skipNotebookWait: true });
+    if (playAgainBtn && canReset) {
+      playAgainBtn.disabled = false;
+      playAgainBtn.title = "";
+    }
+  }
+
+  async function doPlayAgain(btn, statusEl) {
+    if (playAgainStarted) return;
+    playAgainStarted = true;
+    if (btn) btn.disabled = true;
+    const canReset = await waitForFinalArchiveBeforeReset(statusEl);
+    if (!canReset) {
+      playAgainStarted = false;
+      if (btn) btn.disabled = false;
+      return;
+    }
     abortEndingRequests("play-again");
     try {
       sessionStorage.removeItem("npc_pending_loop");
@@ -1147,13 +1399,23 @@
     if (window.AuditLog && typeof window.AuditLog.resetSessionForNewGame === 'function') {
       window.AuditLog.resetSessionForNewGame();
     }
+    if (window.CandorMetrics && typeof window.CandorMetrics.reset === 'function') {
+      window.CandorMetrics.reset();
+    }
+    if (window.CandorHeartFx && typeof window.CandorHeartFx.reset === 'function') {
+      window.CandorHeartFx.reset();
+    }
     persistApiConfigBeforeReload();
     location.reload();
   }
 
   function getEndingCopyForLoop(loopIndex) {
+    if (window.LoopEndingCopy && typeof window.LoopEndingCopy.getEndingCopyForLoop === "function") {
+      return window.LoopEndingCopy.getEndingCopyForLoop(loopIndex);
+    }
+    const table = getEndingPhaseTable();
     const idx = Math.max(1, Math.min(10, loopIndex));
-    return ENDING_PHASE_BY_LOOP[idx] || ENDING_PHASE_BY_LOOP[1];
+    return table[idx] || table[1];
   }
 
   // Phase 1 追加——by-stageId wrapper，内部转回 legacyLoopIndex
@@ -1164,8 +1426,9 @@
   }
 
   function getEpilogueLabel() {
-    const copy = getEndingCopyForLoop(getCurrentLoopIndex());
-    return copy.epilogue || DEFAULT_EPILOGUE_LABEL;
+    const loopIdx = endingRunMode === "loop10_cycle" ? 9 : getCurrentLoopIndex();
+    const copy = getEndingCopyForLoop(loopIdx);
+    return copy.epilogue || getDefaultEpilogueLabel();
   }
 
   /* ═══════════════════════════════════════════════════════════
@@ -1210,44 +1473,133 @@
     return text;
   }
 
+  function buildReleaseGateDialogueDigests(characters, histories) {
+    const digests = {};
+    (characters || []).forEach((c) => {
+      if (!c || !c.id) return;
+      let text = memoryHistText(histories, c.id) || "";
+      if (text.length > 400) {
+        text = truncateChineseText(text, 400, 80);
+      }
+      digests[c.id] = text || "（无有效对话）";
+    });
+    return digests;
+  }
+
+  async function runReleaseGateAssessments(characters, histories, callGemini, signal) {
+    if (!window.LoopReleaseGate || typeof window.LoopReleaseGate.assess !== "function") {
+      return;
+    }
+    const loopIdx = getCurrentLoopIndex();
+    const loopMemory = endingState.loopSummary;
+    if (!loopMemory || typeof loopMemory !== "string" || !loopMemory.trim()) {
+      return;
+    }
+    let metrics = null;
+    try {
+      if (window.ConditionEvaluator && typeof window.ConditionEvaluator.getMetrics === "function") {
+        metrics = window.ConditionEvaluator.getMetrics({});
+      }
+    } catch (_) {}
+
+    if (loopIdx === 7 || loopIdx === 8) {
+      try {
+        await window.LoopReleaseGate.assess({
+          gateId: "dissolution_to_truth_9",
+          fromLoop: loopIdx,
+          toLoop: 9,
+          loopMemory,
+          dialogueDigests: buildReleaseGateDialogueDigests(characters, histories),
+          metrics,
+          callGemini,
+          signal,
+        });
+      } catch (err) {
+        if (!isAbortError(err)) {
+          console.error("[ending.js] dissolution_to_truth_9 gate failed", err);
+        }
+      }
+    }
+
+    if (loopIdx === 9) {
+      try {
+        const verdict = await window.LoopReleaseGate.assess({
+          gateId: "truth_to_farewell_10",
+          fromLoop: 9,
+          toLoop: 10,
+          loopMemory,
+          dialogueDigests: buildReleaseGateDialogueDigests(characters, histories),
+          metrics,
+          callGemini,
+          signal,
+        });
+        if (
+          window.LoopState
+          && typeof window.LoopState.setReadyForLoop10 === "function"
+          && verdict
+        ) {
+          window.LoopState.setReadyForLoop10(!!verdict.allowed);
+        }
+      } catch (err) {
+        if (!isAbortError(err)) {
+          console.error("[ending.js] truth_to_farewell_10 gate failed", err);
+        }
+      }
+    }
+  }
+
   async function runLoopMemory(characters, histories, p3Results, participationMap, callGemini, signal) {
+    const loopIdx = getCurrentLoopIndex();
     const charLines = characters.map((c) => {
       const part = resolveCharParticipation(participationMap, c.id);
       const p3 = p3Results[c.id] || {};
-      const candor = Number.isFinite(c.currentCandor) ? c.currentCandor : 0;
-      const maxCandor = Number.isFinite(c.maxCandor) ? c.maxCandor : 6;
+      const dialogue = memoryHistText(histories, c.id) || "（无有效对话）";
       const lines = [
         `【${c.name || c.id}】`,
-        `连结深度 currentCandor：${candor} / ${maxCandor}（0=几乎陌生，6=亲近）`,
         "",
         "【完整对话记录】",
-        histText(histories, c.id) || "（无对话）",
+        dialogue,
       ];
-      if (part.callStage3Judgment) {
+      if (part.callStage3Judgment && loopIdx > 2) {
         lines.push(
           "",
           "【终局阶段行为】",
-          `行动：${p3.action || "（未知）"}`,
-          `台词：${p3.line || "（无）"}`,
-          `内心/理由摘要：${p3.reason || "（无）"}`,
+          `行动：${sanitizeMemoryStage3Field(p3.action)}`,
+          `台词：${sanitizeMemoryStage3Field(p3.line)}`,
+          `内心/理由摘要：${sanitizeMemoryStage3Field(p3.reason)}`,
+        );
+      } else {
+        lines.push(
+          "",
+          "【终局阶段行为】",
+          `第${loopIdx}周目中，本周目无NPC终局反馈记录。`,
         );
       }
       return lines.join("\n");
     }).join("\n\n");
 
+    const loopMemoryLead =
+      loopIdx === 3
+        ? [
+            "【本周目边界】当前为第 3 周目：主角此前仅有莫名重开/下坠；本轮是**第一次**遭遇袭击/被杀的确认。整理时勿写成「又一次被杀」「第 N 次死亡」。",
+            "",
+          ].join("\n")
+        : "";
+
     const sp = [
       "你是「轮回记忆整理者」。你的任务不是写剧情点评或煽情总结，而是整理「这一轮结束后，主角与下一轮都值得记住的事实」。",
       "",
+      loopMemoryLead,
       "请根据输入，写出结构清晰的记忆正文，必须覆盖：",
-      "1. **和谁说过话**：三位路人分别聊了多少、关系大致如何（冷淡/试探/冲突/亲近等，可结合连结深度）；",
+      "1. **和谁说过话**：三位路人分别聊了多少、关系大致如何——**只从对话内容与语气推断**（冷淡/试探/冲突/信任/敞开等）；不要使用任何未提供的数值刻度；",
       "2. **值得记住的具体事**：对话里真实出现的话题、物件、场景、情绪转折、承诺或回避（禁止编造输入里没有的内容）；",
-      "3. **终局发生了什么**：每位路人在危机时刻最终做了什么、对主角意味着什么。",
+      "3. **终局发生了什么**：若标注「本周目无NPC终局反馈记录」，如实写该周目没有路人终局反应，不要编造旁观或救助；若有终局阶段行为字段则据实整理。",
       "",
       "写作要求：",
       "- 用客观、可复述的叙述或短清单，具体、有名词，少用空泛形容词。",
       "- 可分 2–4 个自然段，总长度建议 150–500 字；不必刻意压成一句话。",
       "- 不要写成诗、口号或「本轮核心是……」式评论。",
-      "- 禁止提到 AI、玩家、prompt、schema、系统、代码。",
+      "- 禁止提到 AI、玩家、prompt、schema、系统、代码、API 错误或请求失败。",
     ].join("\n");
 
     const uc = [
@@ -1271,31 +1623,59 @@
     const normalized = normalizeLoopMemory(r.summary);
     /* ─── AuditLog: loop_memory ──────────────────────────────── */
     if (window.AuditLog) {
-      (async function () {
-        try {
-          const _lmSrcIds = window.AuditLog.getAllCharDialogueLogIds()
-            .concat(window.AuditLog.getAllStage3LogIds());
-          const _lmLoopIdx = getCurrentLoopIndex();
-          const _lmIncludeStage3 = characters.some(function (ch) {
-            return resolveCharParticipation(participationMap, ch.id).callStage3Judgment;
-          });
-          const _lmLogId = await window.AuditLog.write('loop_memory', {
-            system_prompt_full: sp,
-            user_content:       uc,
-            raw_ai_output:      JSON.stringify(r),
-            raw_summary:        r.summary,
-            normalized_summary: normalized || null,
-            included_stage3:    _lmIncludeStage3,
+      try {
+        const _lmSrcIds = window.AuditLog.getAllCharDialogueLogIds()
+          .concat(window.AuditLog.getAllStage3LogIds());
+        const _lmLoopIdx = getCurrentLoopIndex();
+        const _lmIncludeStage3 = characters.some(function (ch) {
+          return resolveCharParticipation(participationMap, ch.id).callStage3Judgment;
+        });
+        const _lmLogId = await window.AuditLog.write('loop_memory', {
+          system_prompt_full: sp,
+          user_content:       uc,
+          raw_ai_output:      JSON.stringify(r),
+          raw_summary:        r.summary,
+          normalized_summary: normalized || null,
+          included_stage3:    _lmIncludeStage3,
+        }, {
+          label:     '\u8F6E\u56DE\u8BB0\u5FC6\u6574\u7406',
+          loopPhase: 'loop_' + _lmLoopIdx + '_memory',
+          sourceIds: _lmSrcIds,
+        });
+        if (_lmLogId) window.AuditLog.setLoopMemoryLogId(_lmLogId);
+        if (window.CandorMetrics && typeof window.CandorMetrics.getSnapshot === 'function') {
+          var _cmSnap = window.CandorMetrics.getSnapshot();
+          var _cmCross = (_cmSnap && _cmSnap.crossReincarnation) ? _cmSnap.crossReincarnation : null;
+          var _gameplay = {};
+          if (window.LoopState && typeof window.LoopState.exportGameplayFields === 'function') {
+            try { _gameplay = window.LoopState.exportGameplayFields() || {}; } catch (_) { _gameplay = {}; }
+          }
+          await window.AuditLog.write('candor_metrics_snapshot', {
+            loop: {
+              totalGained: _cmSnap && _cmSnap.loop ? _cmSnap.loop.totalGained : 0,
+              totalLost: _cmSnap && _cmSnap.loop ? _cmSnap.loop.totalLost : 0,
+              fullyLitCharIds: _cmSnap && _cmSnap.loop && Array.isArray(_cmSnap.loop.fullyLitCharIds)
+                ? _cmSnap.loop.fullyLitCharIds.slice()
+                : [],
+            },
+            cross_reincarnation: {
+              totalGained: _cmCross ? _cmCross.totalGained : 0,
+              totalLost: _cmCross ? _cmCross.totalLost : 0,
+              fullyLitCharIds: _cmCross && Array.isArray(_cmCross.fullyLitCharIds)
+                ? _cmCross.fullyLitCharIds.slice()
+                : [],
+            },
+            flower_inventory: typeof _gameplay.flowerInventory === 'number' ? _gameplay.flowerInventory : 0,
+            liberation_count: typeof _gameplay.liberationCount === 'number' ? _gameplay.liberationCount : 0,
           }, {
-            label:     '\u8F6E\u56DE\u8BB0\u5FC6\u6574\u7406',
-            loopPhase: 'loop_' + _lmLoopIdx + '_memory',
-            sourceIds: _lmSrcIds,
+            label: '\u8DE8\u8F6E\u56DE\u5149\u503C\u5FEB\u7167',
+            loopPhase: 'loop_' + _lmLoopIdx + '_candor_metrics',
+            sourceIds: _lmLogId ? [_lmLogId] : [],
           });
-          if (_lmLogId) window.AuditLog.setLoopMemoryLogId(_lmLogId);
-        } catch (_lmErr) {
-          console.warn('[AuditLog] loop_memory log failed', _lmErr);
         }
-      })();
+      } catch (_lmErr) {
+        console.warn('[AuditLog] loop_memory log failed', _lmErr);
+      }
     }
     /* ─────────────────────────────────────────────────────────── */
     return normalized || "";
@@ -1309,7 +1689,6 @@
   async function runSubconsciousSettlement(character, histories, callGemini, signal) {
     const charName = character.name || character.id;
     const candor = Number.isFinite(character.currentCandor) ? character.currentCandor : 0;
-    const maxCandor = Number.isFinite(character.maxCandor) ? character.maxCandor : 6;
 
     const sp = [
       "<Role>",
@@ -1321,11 +1700,7 @@
       "1. **视角约束**：补丁文本的主语必须是 NPC（用「你」开头或隐含 NPC 视角），宾语必须是「那个人 / TA / 刚才那个陌生人」。补丁是 NPC 对玩家这个对象的印象，不是 NPC 对自己身体/情绪反应的描写。",
       "2. **禁止 NPC 自我特征混入**：以下是 NPC 自己的人设特征，绝对不能写成玩家的特征——背着相机、背着书包、是摄影师、是店家、刚从图书馆出来、站在自家店门口……这些是 NPC 自己，不是「那个人」。",
       "3. **关键词锚点（核心）**：必须从下文「对话历史」里挑出 1–3 个**真实出现过**的话题、物件或场景作为印象的核心（例：图书馆、一起看书、花店、加缪、命运、说自己会死……）。禁止编造对话里从未出现的话题。",
-      "4. **基于连结深度**：参考 `currentCandor` 数值：",
-      "   - 0：几乎没有连结，TA 几乎想不起对方，只剩一丝模糊的违和感。",
-      "   - 1–2：印象稀薄，能记起话题方向但记不起具体内容。",
-      "   - 3–4：能想起 1–2 个具体片段。",
-      "   - 5–6：印象清晰，甚至带有偏好/警惕的情绪倾向。",
+      "4. **印象深浅（仅从对话推断）**：根据对话里实际发生了什么——聊了多少、有没有触动、NPC 结尾是亲近还是疏远——自行判断印象该多清晰。几乎没有实质交流则写陌生与模糊；有过真实来回则允许更具体的关键词与情绪余韵。不要假设任何未出现在对话里的「连结数值」。",
       "5. **禁止终局污染**：禁止出现「死、刀、血、袭击、危险、救、逃、刺、捅、躲」等任何与暴力或危机相关的词。当前轮发生过什么严重事件，潜意识不应保留。",
       "8. **禁止跨周目具体引用**：`next_loop_prompt_patch` 中只能表达模糊的似曾相识感（如「好像见过」「有种熟悉感」），严禁直接引用或复述上一周目具体发生过的台词、事件、场景细节；那些只能以「说不清的感觉」形式影响 NPC 的态度，不能被明确复述。",
       "6. **长度**：`next_loop_prompt_patch` 必须 ≤ 50 个中文字符。",
@@ -1337,16 +1712,14 @@
       "<Input>",
       `- NPC 基础设定（仅供你理解 TA 在意什么，不可写进补丁）：${character.systemPrompt || "（无）"}`,
       "",
-      `- 本轮连结深度 currentCandor：${candor} / ${maxCandor}`,
-      "",
-      "- 本轮对话历史（你抽取关键词的唯一来源）：",
+      "- 本轮对话历史（你抽取关键词与判断印象深浅的唯一来源）：",
       histText(histories, character.id) || "（几乎没有实质对话——这种情况下补丁必须如实写陌生与模糊，禁止编造话题。）",
       "</Input>",
       "",
       "<OutputFormat>",
       "请严格输出以下 JSON 格式，不要包含任何其他文字，所有字段都围绕「NPC 对那个陌生人的印象」这一主题：",
       "{",
-      '  "deja_vu_level": "[0-5的整数，代表 TA 对那个陌生人的熟悉/警惕程度]",',
+      '  "deja_vu_level": "[0-5的整数，代表 TA 对那个陌生人的模糊熟悉/警惕感（从对话推断，不是敞开心扉程度 currentCandor)]",',
       '  "subconscious_impression": "[一句话：下一轮 TA 见到那个陌生人时，第一眼浮起的关于对方的印象（不写自己反应）]",',
       '  "threshold_adjustment": "[一句话：见到这种类型的人时，TA 下一轮会更愿意/更不愿意停下来说话]",',
       '  "next_loop_prompt_patch": "[≤50字。第二人称写给 NPC 的潜意识余韵，必须含 1–3 个对话里出现过的关键词，描述 TA 记得的关于「那个人」的什么。禁止写 NPC 自己的身体反应。]"',
@@ -1461,16 +1834,113 @@
     return body.slice(-60);
   }
 
-  function buildNotebookSystemPrompt(loopIndex) {
+  function isFirstVisitForNotebook(loopIndex) {
+    try {
+      if (window.LoopVisitTracker && typeof window.LoopVisitTracker.isFirstVisit === "function") {
+        return window.LoopVisitTracker.isFirstVisit(loopIndex);
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  function buildNotebookHeaderLabel(loopIndex) {
+    const li = Number(loopIndex);
+    const pageOrdinal = (function () {
+      try {
+        if (window.LoopState && typeof window.LoopState.getNotebookEntries === "function") {
+          const entries = window.LoopState.getNotebookEntries() || [];
+          const hasSame = entries.some(function (e) {
+            return e && Number(e.loopIndex) === li;
+          });
+          return hasSame ? entries.length : entries.length + 1;
+        }
+      } catch (_) {}
+      return 1;
+    })();
+    try {
+      if (window.LoopState && typeof window.LoopState.formatNotebookHeaderLabel === "function") {
+        return window.LoopState.formatNotebookHeaderLabel(li, pageOrdinal);
+      }
+    } catch (_) {}
+    if (window.NotebookConfig && typeof window.NotebookConfig.isObfuscatedLoop === "function" && window.NotebookConfig.isObfuscatedLoop(li)) {
+      return "轮回了不知道多少次……";
+    }
+    return "轮回 " + Math.max(1, pageOrdinal);
+  }
+
+  function resolveNotebookTonePreset(loopIndex) {
+    if (!window.NotebookConfig || typeof window.NotebookConfig.getTonePresetFor !== "function") {
+      return null;
+    }
+    const isFirst = isFirstVisitForNotebook(loopIndex);
+    const tone = window.NotebookConfig.getTonePresetFor(loopIndex, { isFirstVisit: isFirst });
+    if (!tone) return null;
+    return Object.assign({}, tone, { headerLabel: buildNotebookHeaderLabel(loopIndex) });
+  }
+
+  function markNotebookVisitComplete(loopIndex) {
+    try {
+      if (window.LoopVisitTracker && typeof window.LoopVisitTracker.markLoopVisited === "function") {
+        window.LoopVisitTracker.markLoopVisited(loopIndex);
+        return;
+      }
+    } catch (_) {}
+    try {
+      if (window.LoopState && typeof window.LoopState.markLoopVisited === "function") {
+        window.LoopState.markLoopVisited(loopIndex);
+      }
+    } catch (_) {}
+  }
+
+  function getNotebookPerspectiveBlock(loopIndex) {
+    const idx = Number(loopIndex);
+    if (!Number.isFinite(idx) || idx <= 2) {
+      return [
+        "**视角核心约束（极重要）**：主角「我」陷入了某种轮回——同一天会重置，街景相似，有时经历莫名其妙的下坠或过场后又回到街口。",
+        "本周目（第 1–2 周目）她**尚未**把「被人杀死」当作已确认的事实来写；可写困惑、违和、想探索，不要写刀、血、凶手、明确死亡。",
+        "她不是旁观者；所有日记从第一人称「我」书写，不要写成「我只是看着别人遭遇」。",
+      ].join("\n");
+    }
+    if (idx === 3) {
+      return [
+        "**视角核心约束（极重要）**：主角「我」此前只经历过第 1–2 周目的莫名重开/下坠，**从未**在日记里确认过「被人用刀杀死」。",
+        "第 3 周目是**第一次**把「袭击/冷锋/被杀」当作真实经历写进日记：震惊、不信、恐惧、想弄清是谁，而不是「又死了」「第几次」的疲惫口吻。",
+        "页眉「轮回 N」= 本局写下的第 N 页日记，**不是**被杀次数；禁止用页眉数字去数「第三四次被杀」。",
+        "花：至多写「忽然想买一朵花」的闪念；不要写窗台常开花、每次都在的那束花（那是更后周目）。",
+        "她不是旁观者；从第一人称「我」书写。",
+      ].join("\n");
+    }
+    if (idx === 9) {
+      return [
+        "**视角核心约束（极重要）**：主角「我」已融入这条街的轮回结构——对她来说，每天仍可能出现要杀她的陌生人，她不想死，且已能熟练反杀以自保；这与她对三位路人的态度**可以并存**。",
+        "写「反杀」时针对的是杀手/袭击者；写「释然、疲惫、日常」时针对的是小一、小二、三三——像在同一天里正常生活、交谈，只是她始终活在这重复的一天里。",
+        "不要把反杀与对路人的平静记录写成互相矛盾；两者可同时成立。",
+      ].join("\n");
+    }
+    if (idx === 10) {
+      return [
+        "**视角核心约束（极重要）**：主角「我」迎来收束——街景与熟悉的人逐一淡去，她准备合上笔记本、离开这条轮回。",
+        "语气走向道别与消散；不要制造新悬念。",
+      ].join("\n");
+    }
+    return [
+      "**视角核心约束（极重要）**：主角「我」身处轮回，会一次次醒来；从第 3 周目起，「被人杀死/刀/危险」已是她能够写进日记的事实（须符合本周目预设边界）。",
+      "她不是旁观者；从第一人称「我」书写，不要写成旁观他人的危机。",
+    ].join("\n");
+  }
+
+  function buildNotebookSystemPrompt(loopIndex, options) {
+    const opt = options || {};
+    const isFirstVisit = opt.isFirstVisit !== false;
     const baseLines = [
       "你要为一个轮回叙事游戏生成「主角第一人称日记」。",
       "",
-      "**视角核心约束（极重要）**：主角「我」是那个在这条街上一次次被杀死、又一次次醒来的人。她不是旁观者，不是观察者，不是旁边的路人——她是被杀的那个。所有日记都必须从「我=被反复杀死的主人公」的视角书写，绝对不能写成「我只是看着」「他们面对这件事」等旁观叙事。",
+      getNotebookPerspectiveBlock(loopIndex),
       "",
       "你不是全知旁白，也不知道完整剧本。你只能根据当前周目预设、已整理好的「本轮记忆」和上一页日记末尾的余韵，写下主角此刻可能会写在笔记本上的内容。",
       "",
       "写作要求：",
-      "1. 使用第一人称「我」，且「我」始终是那个被杀死又轮回的主角本人。",
+      "1. 使用第一人称「我」，始终是轮回中的主角本人（具体世界认知见上方视角约束）。",
       "2. 150-300 个中文字符。",
       "3. **碎碎念、偏意识流的内心独白**：允许重复、停顿、自我打断、思绪跳跃，像私人笔记中的喃喃自语。不要写成系统总结、剧情大纲、任务日志或诗。",
       "4. 不使用复杂排版，不分点，不用 Markdown。",
@@ -1478,6 +1948,23 @@
       "6. 不要提到 AI、玩家、prompt、schema、系统、代码。",
       "7. 不允许写错别字，不允许标点错位；所有「模糊」必须通过下文允许的标签呈现。",
     ];
+    if (opt.notebookPromptAddendum) {
+      baseLines.push("", "【本周目写作附加约束】", opt.notebookPromptAddendum);
+    }
+    if (loopIndex === 3 && isFirstVisit) {
+      baseLines.push(
+        "",
+        "【第 3 周目首次日记 · 硬性禁止】",
+        "禁止：又死了、再一次、第几次、第三四次、轮回嚼口香糖式疲惫熟稔、窗台/每次都在的花、把页眉「轮回 N」当成被杀次数。",
+        "必须：第一次意识到不是梦/不是单纯重开，而是被人杀死；可写刀/冷/窒息与震惊；花仅允许「忽然想买一朵」级别的模糊念头。",
+      );
+    }
+    if (!isFirstVisit && loopIndex >= 2 && loopIndex <= 8) {
+      baseLines.push(
+        "",
+        "【重复停留】玩家在本局旅程中已写过该周目日记：语气更短、更疲惫，不要重复首次揭秘的关键词与长段展开。",
+      );
+    }
     if (loopIndex === 7 || loopIndex === 8) {
       baseLines.push(
         "8. **本周目（第 7 或第 8 次轮回）必须模糊化**：",
@@ -1488,11 +1975,11 @@
       );
     } else if (loopIndex === 9) {
       baseLines.push(
-        "8. **本周目（第 9 次轮回）的核心是「真相 + 疲惫 + 想结束」**：",
-        "   - 主角已经能看清这条街上发生过什么，并且发现这里曾有人真的「离开」过——离开的方式是把一束花留下。",
-        "   - 主角非常疲惫，不想再来一遍；这是开始酝酿告别、想替自己结束这一切的一页。",
-        "   - 不要写成顿悟金句或宣言，写成她自言自语地把这件事承认下来。",
-        "9. 不要再嵌入任何固定金句或口号；也不要在这一页里直接写「一切消失、自己离开」（那是第 10 周目的收束）。",
+        "8. **本周目（第 9 次轮回）**：",
+        "   - 本轮终局：主角已能看清袭击者的动作并成功反杀自保（可简要提及，勿长篇打斗）。",
+        "   - 对三位路人：语气可疲惫、释然，像记录普通一天的交谈与情绪余韵；可暗示花、告别、还想把什么还回去。",
+        "   - 反杀杀手与对路人的日常化记录**不矛盾**；勿写成只能二选一。",
+        "9. 不要写成顿悟金句；也不要写「一切消失、自己离开」（那是第 10 周目）。",
       );
     } else if (loopIndex === 10) {
       baseLines.push(
@@ -1521,13 +2008,20 @@
     const lines = [
       `当前周目：${opt.loopIndex}`,
       `页眉：${tone.headerLabel || ""}`,
+    ];
+    if (opt.loopIndex === 3) {
+      lines.push(
+        "页眉说明：「轮回 N」是本局第 N 页日记编号，不是被杀次数；此前周目 1–2 仅有莫名重开/下坠，本周目 3 才是首次在日记中确认被人杀死。",
+      );
+    }
+    lines.push(
       `情绪方向：${tone.emotion || ""}`,
       `记忆量：${tone.memoryLevel || ""}`,
       `本轮可知道的信息边界：${tone.infoSnippet || ""}`,
       "",
       "本轮记忆整理（系统已从完整对话与终局提炼；请据此写日记，勿编造其中未列出的事实）：",
       opt.loopMemory || "（本轮几乎无可记录之事）",
-    ];
+    );
     if (opt.previousNoteTail) {
       lines.push("", `上一页结尾（仅供语气连续）：${opt.previousNoteTail}`);
     }
@@ -1561,7 +2055,10 @@
       return { body: null, error: "invalid_args", logId: null };
     }
 
-    const sp = buildNotebookSystemPrompt(loopIndex);
+    const sp = buildNotebookSystemPrompt(loopIndex, {
+      isFirstVisit: tone.isFirstVisit !== false,
+      notebookPromptAddendum: tone.notebookPromptAddendum || "",
+    });
     const uc = buildNotebookUserContent({
       loopIndex,
       tonePreset: tone,
@@ -1723,6 +2220,9 @@
         const s = await runLoopMemory(characters, histories, p3Results, participationMap, callGemini, signal);
         if (signal && signal.aborted) return;
         endingState.loopSummary = s;
+        if (s && typeof s === "string" && s.trim()) {
+          await runReleaseGateAssessments(characters, histories, callGemini, signal);
+        }
       } catch (err) {
         if (!isAbortError(err)) {
           console.error("[ending.js] loop memory failed", err);
@@ -1748,7 +2248,7 @@
       const loopIndex = (typeof window.LoopState.getLoopIndex === "function")
         ? window.LoopState.getLoopIndex()
         : 1;
-      const tone = window.NotebookConfig.getTonePresetFor(loopIndex);
+      const tone = resolveNotebookTonePreset(loopIndex);
       if (!tone) return;
 
       if (shouldUseDefaultNotebookText()) {
@@ -1781,6 +2281,7 @@
         });
         if (signal && signal.aborted) return;
         if (result.body) {
+          markNotebookVisitComplete(loopIndex);
           window.LoopState.replaceLastNotebookEntry({
             loopIndex,
             headerLabel: tone.headerLabel,
@@ -1835,7 +2336,7 @@
       return { ok: false, error: "invalid_loop_index" };
     }
 
-    const tone = window.NotebookConfig.getTonePresetFor(loopIndex);
+    const tone = resolveNotebookTonePreset(loopIndex);
     if (!tone) return { ok: false, error: "missing_tone_preset" };
 
     if (shouldUseDefaultNotebookText()) {
@@ -1904,11 +2405,21 @@
   ═══════════════════════════════════════════════════════════ */
 
   async function runProducer(characters, histories, callGemini, signal) {
-    const loopCopy = getEndingCopyForLoop(getCurrentLoopIndex());
-    const participationMap = getEndingParticipationMap(characters);
+    const currentLoopIndex = getCurrentLoopIndex();
+    const effectiveLoopIndex = endingRunMode === "loop10_cycle" ? 9 : currentLoopIndex;
+    const loopCopy = getEndingCopyForLoop(effectiveLoopIndex);
+    const farewellIds = getFarewellCharIdSet();
+    const activeCharacters = (characters || []).filter((c) => c && c.id && !farewellIds.has(c.id));
+    const participationMap = getEndingParticipationMap(activeCharacters);
+    const shouldShowStage3Feedback = effectiveLoopIndex > 2;
+    const stage3NpcEventBrief = getStage3NpcEventBrief(effectiveLoopIndex);
+    const stage3NpcEventLine = COUNTERATTACK_FEEDBACK_LOOPS.has(effectiveLoopIndex)
+      ? "你得知：街头发生伤人事件，但那位被害者完成了反击，伤人者已被反制。"
+      : "你得知：方才在附近说话的那个人，被人用刀捅了。";
 
-    const stage3Entries = characters
+    const stage3Entries = activeCharacters
       .filter((c) => c && c.id && resolveCharParticipation(participationMap, c.id).showStage3Slot)
+      .filter(() => shouldShowStage3Feedback)
       .map((c) => ({
         character: c,
         participation: resolveCharParticipation(participationMap, c.id),
@@ -1920,24 +2431,8 @@
 
     enqueue({
       type: "phase",
-      label: "阶段 一",
-      desc: loopCopy.phase1,
-      slots: [],
-      showNpcSlots: false,
-    });
-
-    enqueue({
-      type: "phase",
-      label: "阶段 二",
-      desc: loopCopy.phase2,
-      slots: [],
-      showNpcSlots: false,
-    });
-
-    enqueue({
-      type: "phase",
-      label: "阶段 三",
-      desc: loopCopy.phase3,
+      label: "终局",
+      descs: [loopCopy.phase1, loopCopy.phase2, loopCopy.phase3],
       slots: p3Slots,
       showNpcSlots: showStage3NpcSlots,
     });
@@ -1963,13 +2458,13 @@
           c.systemPrompt || "",
           "",
           "【当前事件说明（你作为路人 NPC 所知）】",
-          STAGE3_NPC_EVENT_BRIEF,
+          stage3NpcEventBrief,
           "反应必须符合你的身份与性格，不要跳出人设。",
           "",
           "回答时只需要根据给定的 JSON schema 返回数据，不要加入多余解释。",
         ].join("\n");
         const uc = [
-          "你得知：方才在附近说话的那个人，被人用刀捅了。",
+          stage3NpcEventLine,
           "在这个瞬间，你会做什么？会说一句什么话？为什么？",
           "",
           "【你和玩家的对话历史】",
@@ -2096,6 +2591,52 @@
     await runProducer(characters, histories, callGemini, controller.signal);
   }
 
+  function triggerEndingOnce() {
+    if (endingState.triggered) return false;
+    if (!DialogueState) return false;
+    endingState.triggered = true;
+    endingRunMode = isOnFinalLoop() ? "loop10_final" : "normal";
+    void runEnding();
+    return true;
+  }
+
+  function triggerLoop10CycleEnding() {
+    if (endingState.triggered) return false;
+    if (!DialogueState) return false;
+    if (getCurrentLoopIndex() !== getFinalLoopIndex()) return false;
+    if (getFinalLiberationCount() >= getRequiredFinalLiberationCount()) return false;
+    endingState.triggered = true;
+    endingRunMode = "loop10_cycle";
+    void runEnding();
+    return true;
+  }
+
+  function getRequiredFinalLiberationCount() {
+    try {
+      const order = window.NPCDialogue
+        && window.NPCDialogue.core
+        && window.NPCDialogue.core.PLAYABLE_ORDER;
+      if (Array.isArray(order) && order.length > 0) return order.length;
+    } catch (_) { /* ignore */ }
+    return 3;
+  }
+
+  function getFinalLiberationCount() {
+    try {
+      if (window.LoopState && typeof window.LoopState.getLiberationCount === "function") {
+        const n = Math.floor(Number(window.LoopState.getLiberationCount()));
+        if (Number.isFinite(n) && n >= 0) return n;
+      }
+    } catch (_) { /* ignore */ }
+    return 0;
+  }
+
+  function triggerFinalFarewellEnding() {
+    if (!isOnFinalLoop()) return false;
+    if (getFinalLiberationCount() < getRequiredFinalLiberationCount()) return false;
+    return triggerEndingOnce();
+  }
+
   function setupEndingButton() {
     const btn = document.getElementById("ending-button");
     if (!btn) return;
@@ -2105,8 +2646,9 @@
       if (!DS || typeof DS.advanceOrTriggerEnding !== "function") return;
       const action = DS.advanceOrTriggerEnding();
       if (action === "trigger-ending") {
-        endingState.triggered = true;
-        void runEnding();
+        triggerEndingOnce();
+      } else if (action === "trigger-loop10-cycle-ending") {
+        triggerLoop10CycleEnding();
       }
     });
     window.addEventListener("beforeunload", () => {
@@ -2121,5 +2663,6 @@
   }
 
   endingState.retryCurrentLoopNotebookGeneration = retryCurrentLoopNotebookGeneration;
+  endingState.triggerFinalFarewell = triggerFinalFarewellEnding;
   window.EndingState = endingState;
 })();

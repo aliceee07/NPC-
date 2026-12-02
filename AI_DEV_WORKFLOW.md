@@ -16,8 +16,13 @@
 你是一名负责维护「NPC 对话项目」的 AI 开发助手。在执行任何代码修改之前，请先完成以下前置阅读：
 
 【必读文件（无条件）】
-1. 阅读 `ARCHITECTURE.md` 全文 —— 了解模块结构、全局变量约定、技术债与警告
-2. 阅读 `index.html` 全文 —— 确认 <script> 加载顺序与现有 DOM 节点
+1. 阅读 `ARCHITECTURE.md`（人类入口，全文很短）—— 分层、文件地图、LOOP CANON、关键约束
+2. 按任务阅读 `docs/ARCHITECTURE_REFERENCE.md` 相关章节（数据流 / 存档 / 审计 / 完整 script 顺序 / 陷阱）
+3. 阅读 `index.html` 全文 —— 确认 <script> 加载顺序与现有 DOM 节点
+
+【周目叙事 / 文案对齐任务（额外必读）】
+- `docs/LOOP_CANON.md` —— 配置源文件表与对齐流程
+- 改完后刷新对照页：双击 `一键测试.bat` 或打开 `http://127.0.0.1:8765/tools/loop-canon-viewer/`
 
 【按需阅读（根据任务涉及范围决定）】
 - NPC 数据 / 颜色逻辑      → characters.js
@@ -37,6 +42,7 @@
   （按任务收窄阅读：**不必**默认通读整套文件；但若动到状态／路由／DOM 任一轴，务必连同相邻耦合子模块一起核对）
 - 终局演出 / 分屏 / 导出    → ending.js
 - 周目入口 / 存档导入注入   → loop.js
+- 周目叙事配置（掌握的信息、日记语气、quick reply、终局相位、门控）→ `docs/LOOP_CANON.md` 源文件表所列 `*.js`；对照 `tools/loop-canon-viewer/`
 - 视觉样式 / 动画           → style.css
 - API Key / 模型配置        → config.example.js
 
@@ -280,22 +286,23 @@
 
 ---
 
-## 4. ARCHITECTURE.md 同步规则
+## 4. 架构文档同步规则
 
-以下任意一种变更发生后，AI **必须**同步更新 `ARCHITECTURE.md`：
+- **人类入口**：`ARCHITECTURE.md` — 只放导航、分层、文件地图、LOOP CANON 指针、关键约束摘要。
+- **深度卷**：`docs/ARCHITECTURE_REFERENCE.md` — 完整目录树、数据流、存档 schema、审计 API、陷阱全文。
 
-| 变更类型 | 需更新的 ARCHITECTURE.md 位置 |
+以下变更发生后，AI **必须**同步更新对应文档（不必两处重复粘贴全文）：
+
+| 变更类型 | 更新位置 |
 |---|---|
-| 新增 JS 文件（新模块） | §2 目录结构、§3 模块划分与依赖关系图 |
-| 新增 `window.XXX` 全局变量 | §3 模块划分（对应层的"对外暴露"说明） |
-| 新增 `<script>` 标签或改变加载顺序 | §2 目录结构、§3.2 依赖关系 |
-| 新增永久性 DOM 节点（有 ID 的关键节点） | §2 目录结构（在 index.html 条目下注明） |
-| 修复已在 §5"警告"或 §6"技术债"中登记的问题 | 划线对应条目，追加 ✓ 已修复说明 |
-| 新增约定（命名规范、模式、错误处理标准） | §5 核心约定与模式（新增或修改对应小节） |
-| 新增技术债或已知问题 | §6 待优化点（按 P0/P1/P2 优先级分类追加） |
-| 架构级重构（模块拆分、通信方式变更等） | §3 全部相关小节，可能涉及数据流图更新 |
+| 新增 JS 文件（新模块） | REFERENCE §2 目录树；`ARCHITECTURE.md` §5 文件地图一行 |
+| 新增 `window.XXX` 全局变量 | REFERENCE §3；必要时 `ARCHITECTURE.md` §5 |
+| 新增 `<script>` 或改加载顺序 | REFERENCE §3.2；`ARCHITECTURE.md` §7 若属关键约束 |
+| 新增周目叙事配置 | `LOOP_CANON.md` + 对照页 script 列表 |
+| 修复 REFERENCE 中已登记陷阱/技术债 | REFERENCE 对应条目标 ✓ |
+| 架构级重构 | REFERENCE 相关节 + `ARCHITECTURE.md` 分层/地图摘要 |
 
-**不需要更新** `ARCHITECTURE.md` 的情况：
+**通常不必改** `ARCHITECTURE.md` / REFERENCE 的情况：
 
 - 纯文案/内容变更（如修改 NPC 对话提示词、UI 标签文字）
 - 样式微调（颜色、间距、字号等），除非引入了新的 CSS 类命名约定
@@ -458,5 +465,26 @@ Cursor Agent 会根据技能的 `description` 字段自动判断何时调用：
 - **自审闭环**：implement skill 内置最多 3 次自审循环，绝大多数格式/约定问题可在交付前自动修复
 - **deploy-check 不写文件**：最终验收报告直接输出到对话，供人工确认，避免文件状态混乱
 - **与现有工作流兼容**：三 Agent 流是 §0 标准启动 Prompt 的自动化增强，两种方式可混用
+
+---
+
+## 9. Post-Demo  backlog：AI Release Gate
+
+> **不属于当前 demo 修复批次。** Demo 闭环（9→10、送花送别、笔记本 visited 等）稳定并 `deploy-check APPROVED` 后再开工。
+
+完整设计见 **[docs/RELEASE_GATE_PLAN.md](docs/RELEASE_GATE_PLAN.md)**。摘要：
+
+| 项 | 要求 |
+|----|------|
+| 模块 | 独立 `loop-release-gate.js` + `window.LoopReleaseGate` |
+| 输入 | `runLoopMemory` 整理结果 + 三人对话摘要（不传 candor） |
+| 7/8→9 | 保留 `cross_gained_gt:50` 为 **数值 fallback**；通过后再由 AI 判定 `relief` / `letting_go` / `willing_to_farewell` 结构化信号 |
+| 9→10 | 替换 `ending.js` `TODO(release-gate)` 直设 `readyForLoop10` |
+| 审计 | 新 feature `release_gate_assessment` → `AuditLog` |
+| 测试 | `npc_test_mode` deterministic mock + `scripts/release-gate-smoke.js` |
+
+代码锚点：`loop-branch-router.js` 已拆 `canEnterLoop9Numeric` / `canEnterLoop9` 并留 `TODO(release-gate)`。
+
+---
 
 *文档终。本文档应在项目约定发生变化时同步更新。*

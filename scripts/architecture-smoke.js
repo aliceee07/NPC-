@@ -10,13 +10,16 @@
   const PROJECT_ROOT = path.resolve(__dirname, "..");
   const INDEX_PATH = path.join(PROJECT_ROOT, "index.html");
   /** Post-audit 链路的固定前缀/后缀；中间 dialogue/*.js 块从 index.html 动态提取。 */
-  const POST_AUDIT_PREFIX = ["log-restore.js"];
+  const POST_AUDIT_PREFIX = ["loop-release-gate-copy.js", "loop-release-gate.js", "log-restore.js"];
   const POST_AUDIT_SUFFIX = ["dialogue.js", "ending.js", "loop.js"];
   /** 跨模块顺序约束：允许在 audit-log.js 之前插入新脚本，只要这些相对顺序仍成立。 */
   const ORDER_CONSTRAINTS = [
     ["characters.js", "dialogue/core.js"],
-    ["audit-log.js", "log-restore.js"],
+    ["audit-log.js", "loop-release-gate-copy.js"],
+    ["loop-release-gate-copy.js", "loop-release-gate.js"],
+    ["loop-release-gate.js", "log-restore.js"],
     ["log-restore.js", "dialogue/core.js"],
+    ["loop-ending-copy.js", "ending.js"],
     ["dialogue.js", "ending.js"],
     ["ending.js", "loop.js"],
   ];
@@ -33,6 +36,7 @@
     "isPassed",
     "tryAdvanceUnlock",
     "advanceOrTriggerEnding",
+    "applyFarewellCharacters",
   ];
 
   const results = [];

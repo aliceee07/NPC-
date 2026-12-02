@@ -101,7 +101,7 @@
 
       const parsedLabel = document.createElement("div");
       parsedLabel.className = "ai-parsed-label";
-      parsedLabel.textContent = "解析结果";
+      parsedLabel.textContent = entry.error ? "解析结果（校验未通过）" : "解析结果";
 
       const pre = document.createElement("pre");
       pre.className = "ai-pre parsed-pre";

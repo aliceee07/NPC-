@@ -32,6 +32,8 @@ ALLOWED_FEATURES = frozenset({
     "subconscious_settlement",
     "diary_generation",
     "artifact_registry",
+    "candor_metrics_snapshot",
+    "release_gate_assessment",
 })
 
 FEATURE_RE = re.compile(r"^[a-z0-9_]+$")

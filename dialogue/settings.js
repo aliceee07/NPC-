@@ -152,6 +152,12 @@
 
     document.querySelectorAll(".quick-reply-button").forEach((btn) => {
       btn.addEventListener("click", () => {
+        const actionId = btn.getAttribute("data-action-id") || "";
+        const char = D.core.getActiveCharacter();
+        if (actionId && window.LoopFlowerActions && typeof window.LoopFlowerActions.handleAction === "function") {
+          void window.LoopFlowerActions.handleAction(actionId, char ? char.id : "");
+          return;
+        }
         const line = btn.getAttribute("data-quick-text") || "";
         void D.flow.dispatchPlayerTurn(line);
       });

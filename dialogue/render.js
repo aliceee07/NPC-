@@ -10,6 +10,9 @@
     D.core.state.characters.forEach((c, i) => {
       const circle = document.getElementById(`npc-${i + 1}`);
       if (!circle) return;
+      const passed = D.core.isPassed(c.id);
+      circle.style.display = passed ? "none" : "";
+      if (passed) return;
       if (c.currentColor) circle.style.backgroundColor = c.currentColor;
       circle.classList.toggle("active", c.id === D.core.state.currentCharacterId);
       const atFull = (c.currentCandor || 0) >= (c.maxCandor || D.core.NPC_CONFIG.MAX_CANDOR);
@@ -22,6 +25,8 @@
       const id = btn.getAttribute("data-character-id");
       const passed = D.core.isPassed(id);
       const unlocked = D.core.isUnlocked(id);
+      btn.style.display = passed ? "none" : "";
+      if (passed) return;
       btn.classList.toggle("active", id === D.core.state.currentCharacterId);
       const closedDial = unlocked && !passed && D.core.isCharacterClosed(id);
       btn.classList.toggle("closed", closedDial);
@@ -148,7 +153,13 @@
           ? "思考中…"
           : "说出这句";
     }
-    if (endBtn) endBtn.disabled = false;
+    if (endBtn) {
+      endBtn.disabled = false;
+      const onLoop10 = getCurrentLoopIndexForQuickReply() === 10;
+      endBtn.textContent = D.core.isEndingCharacter(onLoop10)
+        ? "结束这次轮回"
+        : "找找其他人";
+    }
     syncQuickReplyUi(sending);
   }
 
@@ -174,21 +185,43 @@
     const showQuick = D.core.isUnlocked(cid) && !D.core.isPassed(cid) && !D.core.state.readOnly;
     wrap.hidden = !showQuick;
     if (!showQuick) return;
+    const loopIdx = getCurrentLoopIndexForQuickReply();
     let list = null;
     try {
       if (window.LoopScript && typeof window.LoopScript.getQuickReplies === "function") {
-        list = window.LoopScript.getQuickReplies(cid, getCurrentLoopIndexForQuickReply());
+        list = window.LoopScript.getQuickReplies(cid, loopIdx);
       }
     } catch (_) { list = null; }
+    try {
+      if (
+        (loopIdx === 7 || loopIdx === 8 || loopIdx === 10)
+        && window.LoopFlowerActions
+        && typeof window.LoopFlowerActions.getQuickReplies === "function"
+      ) {
+        const actionList = window.LoopFlowerActions.getQuickReplies(cid, loopIdx);
+        if (Array.isArray(actionList) && actionList.length > 0) {
+          const merged = actionList.slice(0, 2);
+          const base = Array.isArray(list) ? list : [];
+          for (let bi = 0; bi < base.length && merged.length < 2; bi += 1) {
+            merged.push(base[bi]);
+          }
+          list = merged;
+        }
+      }
+    } catch (_) { /* ignore */ }
     if (!Array.isArray(list) || list.length === 0) {
       list = Array.isArray(char.quickReplies) ? char.quickReplies : [];
     }
     wrap.querySelectorAll(".quick-reply-button").forEach((btn, i) => {
-      const line = list[i] || "";
+      const item = list[i];
+      const line = typeof item === "string" ? item : (item && item.text) || "";
+      const actionId = item && item.actionId ? String(item.actionId) : "";
       btn.textContent = line;
-      btn.dataset.quickText = line;
+      btn.dataset.quickText = actionId ? "" : line;
+      btn.dataset.actionId = actionId;
       const closedChat = D.core.isCharacterClosed(cid);
-      btn.disabled = !line || closedChat || D.core.isCharacterThinking(cid);
+      const itemDisabled = item && item.disabled;
+      btn.disabled = !line || closedChat || D.core.isCharacterThinking(cid) || itemDisabled;
     });
   }
 

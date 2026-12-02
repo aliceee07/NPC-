@@ -30,7 +30,7 @@
 
 V1 核心机制不变：**Context Memory**、**candor 颜色**、**三种心理原型**。
 
-### 前端模块（加载顺序见 `ARCHITECTURE.md`）
+### 前端模块（加载顺序见 `ARCHITECTURE.md` → `docs/ARCHITECTURE_REFERENCE.md` §3.2）
 
 配置与周目数据：`characters.js` → `stage-catalog.js` → `npc-loop-memory.js` → `notebook-config.js` → `loop-script.js` → … → `audit-log.js` → `log-restore.js` → **`dialogue/`**（8 个子脚本）→ `dialogue.js`（bootstrap）→ `ending.js` → `loop.js`。
 
@@ -94,13 +94,17 @@ python local_server.py   # http://127.0.0.1:8765 — POST /api/log、GET /api/lo
 
 未配云端时日志写入项目根 `logs/`；配云端后写入后端 `LOG_DIR`（默认 `backend/logs/`）。写入后可在周目入口用「继续上一段记忆」续接（见清单 §2.7、§8.5）。
 
-### 5. 架构烟测（零依赖 Node）
+**端口对齐**：`8765` = 本地静态站 + NDJSON API（一键启动默认）；`8090` = 可选云端存档服务，并非替代 8765 打开页面。纯本地时 `audit-log.js` 与 `log-restore.js` 均走 8765；配置云端时二者都优先走 `NPC_CLOUD_BASE_URL`。详见 [ARCHITECTURE_REFERENCE §9.8](docs/ARCHITECTURE_REFERENCE.md#98-auditlog-与-logrestore-端口--api-对齐说明)。
+
+### 5. 烟测（零依赖 Node）
 
 ```bash
-node scripts/architecture-smoke.js
+node scripts/loop-unlock-smoke.js   # 周目门控 / 分支路由 / catalog
+node scripts/architecture-smoke.js  # index script 顺序、DialogueState API
+node scripts/demo-flow-smoke.js     # demo：9→10、周目10送花/目送闭环
 ```
 
-校验 `index.html` script 顺序与 `window.DialogueState` API 形状。
+可选：`node scripts/notebook-ui-smoke.js`（笔记本 visited fallback、`<del>` 与写字动画）。
 
 ---
 

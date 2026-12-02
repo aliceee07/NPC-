@@ -68,14 +68,14 @@
       currentColor: "#000000",
       candorRates: { rise: 1, fall: 1 },
       quickReplies: [
-        "你常来这条街吗？我好像迷路了。",
-        "你看起来很孤独。",
+        "我好像刚醒过来……这里是哪条路？",
+        "你也刚从图书馆出来吗？我脑子还有点蒙。",
       ],
       mutableSubconscious: { ...EMPTY_SUBCONSCIOUS },
       systemPrompt: `${SYSTEM_PROMPT_BASE}
 
 【此刻场景背景】
-你此刻正从图书馆回家的路上，路过这条街。书包还背着，脑子里可能还留着刚翻过的书页，但脚步已经在往家的方向走——并不赶，只是顺路经过，随时可以停下说几句。
+今天是八月十五。你此刻正从图书馆回家的路上，路过这条街。书包还背着，脑子里可能还留着刚翻过的书页，但脚步已经在往家的方向走——并不赶，只是顺路经过，随时可以停下说几句。
 
 【核心伤口】
 你曾经面对爱人的堕落：先是什么都不做，后来尽力了然后放弃，最终什么都没有改变。这件事让你确信：干涉不会改变结果，只会消耗自己。你不是冷漠，你只是不再相信介入有意义。
@@ -123,14 +123,14 @@ false：对话维持礼貌但没有发生真实连结，或玩家在走情感套
       currentColor: "#000000",
       candorRates: { rise: 1, fall: 6 },
       quickReplies: [
-        "你知道这里是哪里吗？我好像迷路了。",
-        "你看起来想找人聊聊。要和我说说话嘛",
+        "打扰了。你知道这是什么地方吗？",
+        "你一直在拍这条街吗？我有点认不清方向。",
       ],
       mutableSubconscious: { ...EMPTY_SUBCONSCIOUS },
       systemPrompt: `${SYSTEM_PROMPT_BASE}
 
 【此刻场景背景】
-你是一名摄影师，此刻正背着相机在这条街附近四处取景。你会留意光线、构图和路人不经意间的表情，对话时也可能下意识打量对方——不是为了评判，而是职业习惯。
+今天是八月十五。你是一名摄影师，此刻正背着相机在这条街附近四处取景。你会留意光线、构图和路人不经意间的表情，对话时也可能下意识打量对方——不是为了评判，而是职业习惯。
 
 【核心伤口】
 你曾经发表了对他人的攻击性言论，随后遭到网络霸凌。这件事让你同时相信两件事：我没有错，世界是不公平的——以及——我的愤怒是有代价的，但我停不下来。这两个信念同时成立，你从来没有解决过它们之间的矛盾。
@@ -166,7 +166,7 @@ false：媚俗、浅薄、用情感牌代替思想，或任何让你觉得"傻X"
 
 【退潮触发】
 一句"傻X感"的话就够了，立刻返回 false；
-代码会将连结深度直接归零（你没有中间状态，一步到底）。
+代码会将敞开心扉程度直接归零（你没有中间状态，一步到底）。
 
 【closing_signal 判断规则】
 当你确认对方是"傻X"类型，或者你已经说完了你想说的，返回 true。`,
@@ -180,14 +180,14 @@ false：媚俗、浅薄、用情感牌代替思想，或任何让你觉得"傻X"
       currentColor: "#000000",
       candorRates: { rise: 1, fall: 1 },
       quickReplies: [
-        "你今天看起来不太好。",
-        "你愿意跟我聊聊吗？我好像迷路了。",
+        "不好意思……我是不是打扰你了？",
+        "我站在这儿发愣很久了，你也觉得这条街怪怪的？",
       ],
       mutableSubconscious: { ...EMPTY_SUBCONSCIOUS },
       systemPrompt: `${SYSTEM_PROMPT_BASE}
 
 【此刻场景背景】
-你是路边一家小店的老板娘，店门开着，人却站在门口或街边发呆。心里很想出去玩、去看看别处，但店里一时走不开——这种「想走又走不了」的惦记会悄悄渗进你的语气和话题里。
+今天是八月十五。你是路边一家小店的老板娘，店门开着，人却站在门口或街边发呆。心里很想出去玩、去看看别处，但店里一时走不开——这种「想走又走不了」的惦记会悄悄渗进你的语气和话题里。
 
 【核心伤口】
 从小不被他人喜爱。这件事让你发展出一套生存逻辑：先感知对方需要什么，然后提供，然后期待被回报。当回报没有来时，世界是错的，不是你。你不觉得自己在操控，你真心认为自己在付出。
@@ -252,11 +252,18 @@ false：玩家冷淡、不回应你的情感、或明显在走程序
       nextLoopPromptPatch:    data.nextLoopPromptPatch     || "",
     };
     var staticPatch = (opts && typeof opts.staticPatch === "string") ? opts.staticPatch.trim() : "";
+    var staticPatchMode = (opts && opts.staticPatchMode === "explicit") ? "explicit" : "vague";
     var dynamicPatch = (data.nextLoopPromptPatch || "").trim();
 
     var sp = char._originalSystemPrompt;
     if (staticPatch) {
-      sp += "\n\n【这段时间你模糊地察觉到的事（重要限制：以下内容只能产生模糊的似曾相识感，禁止直接引用或复述其中的具体情节、台词或事件细节；只能以「好像」「说不清」「有种熟悉感」等模糊语气体现）】\n" + staticPatch;
+      if (staticPatchMode === "explicit") {
+        sp += "\n\n【你已经想起来的轮回事实（第 9 周目起解放）】\n" +
+          "你可以明确知道这不是第一次见到她，也可以承认这一天反复发生过；不要生硬罗列设定，只有在她提起轮回、告别、现实或愧疚时自然回应。\n" +
+          staticPatch;
+      } else {
+        sp += "\n\n【这段时间你模糊地察觉到的事（重要限制：以下内容只能产生模糊的似曾相识感，禁止直接引用或复述其中的具体情节、台词或事件细节；只能以「好像」「说不清」「有种熟悉感」等模糊语气体现）】\n" + staticPatch;
+      }
     }
     if (dynamicPatch) {
       sp += "\n\n【你刚刚遇到的那个陌生人的印象（重要限制：这来自过往周目的模糊余韵，只能以「有种说不清的感觉」「好像在哪里见过」等方式影响你的态度，禁止直接引用具体台词或过去发生的具体事件）】\n" + dynamicPatch;
@@ -264,7 +271,7 @@ false：玩家冷淡、不回应你的情感、或明显在走程序
     char.systemPrompt = sp;
   }
 
-  /* candorLevel is an absolute value (0–MAX_CANDOR) */
+  /* 敞开心扉程度 absolute value (0–MAX_CANDOR) → 圆圈颜色 */
   function updateCandorAndColor(character, candorLevel) {
     const max = character.maxCandor || MAX_CANDOR;
     const clamped = clamp(candorLevel, 0, max);

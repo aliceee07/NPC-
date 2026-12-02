@@ -3,6 +3,7 @@ import ctypes
 import io
 import json
 import os
+import sys
 import threading
 import time
 import traceback
@@ -13,8 +14,12 @@ from tkinter import messagebox, scrolledtext
 
 import pyautogui
 import requests
-from PIL import Image, ImageGrab
+from PIL import Image, ImageGrab, ImageTk
 from pynput import keyboard
+
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
 
 
 API_BASE_URL = "https://api.siliconflow.cn/v1/chat/completions"
@@ -235,6 +240,12 @@ class SiliconFlowGamePetDemo:
         self.log_text_widget: scrolledtext.ScrolledText | None = None
         self.ui_mode = "setup"
         self._saved_setup_geometry = SETUP_GEOMETRY
+        self.agent_mode_var = tk.StringVar(value="legacy")
+        self.grounding_selection_var = tk.StringVar(value="human")
+        self.grounding_skip_vlm_var = tk.BooleanVar(value=False)
+        self._grounding_loop: object | None = None
+        self._grounding_select_event = threading.Event()
+        self._grounding_selected_id: str | None = None
 
         self._build_setup_ui()
         self._build_compact_ui()
@@ -245,6 +256,50 @@ class SiliconFlowGamePetDemo:
     def _build_setup_ui(self) -> None:
         self.setup_frame = tk.Frame(self.root)
         self.setup_frame.pack(fill="both", expand=True)
+
+        mode_frame = tk.LabelFrame(self.setup_frame, text="运行模式", padx=10, pady=6)
+        mode_frame.pack(fill="x", padx=12, pady=(10, 0))
+        tk.Radiobutton(
+            mode_frame,
+            text="Legacy（VLM 单代理循环，默认）",
+            variable=self.agent_mode_var,
+            value="legacy",
+            command=self._on_agent_mode_changed,
+        ).pack(anchor="w")
+        tk.Radiobutton(
+            mode_frame,
+            text="Grounding（Phase A：截图→感知→选人/点→验证）",
+            variable=self.agent_mode_var,
+            value="grounding",
+            command=self._on_agent_mode_changed,
+        ).pack(anchor="w")
+
+        self.grounding_opts_frame = tk.Frame(mode_frame)
+        self.grounding_opts_frame.pack(fill="x", pady=(4, 0))
+        tk.Label(self.grounding_opts_frame, text="点击选择").grid(row=0, column=0, sticky="w")
+        tk.Radiobutton(
+            self.grounding_opts_frame,
+            text="Human-in-the-loop",
+            variable=self.grounding_selection_var,
+            value="human",
+        ).grid(row=0, column=1, sticky="w", padx=4)
+        tk.Radiobutton(
+            self.grounding_opts_frame,
+            text="Auto（首按钮）",
+            variable=self.grounding_selection_var,
+            value="auto",
+        ).grid(row=0, column=2, sticky="w", padx=4)
+        tk.Radiobutton(
+            self.grounding_opts_frame,
+            text="仅感知（不点击）",
+            variable=self.grounding_selection_var,
+            value="none",
+        ).grid(row=0, column=3, sticky="w", padx=4)
+        tk.Checkbutton(
+            self.grounding_opts_frame,
+            text="跳过 VLM（仅 OCR+CV）",
+            variable=self.grounding_skip_vlm_var,
+        ).grid(row=1, column=1, columnspan=2, sticky="w", pady=(4, 0))
 
         top_frame = tk.Frame(self.setup_frame, padx=12, pady=10)
         top_frame.pack(fill="x")
@@ -323,6 +378,16 @@ class SiliconFlowGamePetDemo:
 
         self.root.bind("<Escape>", lambda _e: self.emergency_stop())
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self._on_agent_mode_changed()
+
+    def _on_agent_mode_changed(self) -> None:
+        is_grounding = self.agent_mode_var.get() == "grounding"
+        state = "normal" if is_grounding else "disabled"
+        for child in self.grounding_opts_frame.winfo_children():
+            try:
+                child.configure(state=state)
+            except tk.TclError:
+                pass
 
     def _build_compact_ui(self) -> None:
         self.compact_root = tk.Frame(self.root)
@@ -622,7 +687,10 @@ class SiliconFlowGamePetDemo:
                 },
             )
 
-        self.worker_thread = threading.Thread(target=self._run_loop, daemon=True)
+        if self.agent_mode_var.get() == "grounding":
+            self.worker_thread = threading.Thread(target=self._run_grounding_loop, daemon=True)
+        else:
+            self.worker_thread = threading.Thread(target=self._run_loop, daemon=True)
         self.worker_thread.start()
 
     def stop_agent(self) -> None:
@@ -1052,6 +1120,162 @@ class SiliconFlowGamePetDemo:
             self.session_logger.error(short, detail)
         else:
             self._show_error_overlay(short, detail)
+
+    def _grounding_select_target(self, perception_result) -> str | None:
+        """Blocking worker-thread call: show marked image + pick stable_id on UI thread."""
+        self._grounding_selected_id = None
+        self._grounding_select_event.clear()
+
+        def _show_dialog() -> None:
+            self._open_grounding_picker(perception_result)
+
+        self.root.after(0, _show_dialog)
+        self._grounding_select_event.wait(timeout=300)
+        return self._grounding_selected_id
+
+    def _open_grounding_picker(self, perception_result) -> None:
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Grounding — 选择点击目标")
+        dlg.geometry("640x520")
+        dlg.transient(self.root)
+        dlg.grab_set()
+
+        header = tk.Label(
+            dlg,
+            text="查看 marked 图，输入 display_id 或 stable_id；留空跳过本回合点击",
+            wraplength=600,
+        )
+        header.pack(padx=10, pady=8)
+
+        img_frame = tk.Frame(dlg)
+        img_frame.pack(fill="both", expand=True, padx=10)
+        try:
+            img = Image.open(io.BytesIO(perception_result.marked_jpeg))
+            img.thumbnail((600, 340), Image.Resampling.LANCZOS)
+            photo = ImageTk.PhotoImage(img)
+            lbl = tk.Label(img_frame, image=photo)
+            lbl.image = photo
+            lbl.pack()
+        except Exception as err:
+            tk.Label(img_frame, text=f"无法显示 marked 图: {err}", fg="red").pack()
+
+        list_box = scrolledtext.ScrolledText(dlg, height=8, wrap="word", font=("Consolas", 9))
+        list_box.pack(fill="x", padx=10, pady=6)
+        lines = [perception_result.top20_text, ""]
+        for elem in perception_result.elements[:20]:
+            lines.append(
+                f"[{elem.display_id}] {elem.stable_id}  {elem.semantic_type}  {elem.label or ''}"
+            )
+        list_box.insert("1.0", "\n".join(lines))
+        list_box.configure(state="disabled")
+
+        entry_var = tk.StringVar()
+
+        def _confirm() -> None:
+            raw = entry_var.get().strip()
+            if not raw:
+                self._grounding_selected_id = None
+            else:
+                resolved = None
+                for elem in perception_result.elements:
+                    if raw in (elem.display_id, elem.stable_id):
+                        resolved = elem.stable_id
+                        break
+                self._grounding_selected_id = resolved or raw
+            self._grounding_select_event.set()
+            dlg.destroy()
+
+        def _skip() -> None:
+            self._grounding_selected_id = None
+            self._grounding_select_event.set()
+            dlg.destroy()
+
+        row = tk.Frame(dlg, padx=10, pady=8)
+        row.pack(fill="x")
+        tk.Label(row, text="ID:").pack(side="left")
+        tk.Entry(row, textvariable=entry_var, width=24).pack(side="left", padx=6)
+        tk.Button(row, text="点击", command=_confirm).pack(side="left", padx=4)
+        tk.Button(row, text="跳过", command=_skip).pack(side="left", padx=4)
+        dlg.protocol("WM_DELETE_WINDOW", _skip)
+
+    def _run_grounding_loop(self) -> None:
+        try:
+            from pipeline.grounding_loop import (
+                GroundingLoop,
+                GroundingLoopCallbacks,
+                GroundingLoopConfig,
+            )
+        except SyntaxError as err:
+            self._handle_loop_error(err, "Grounding 模块导入失败（请检查 src/modules/perception.py）")
+            return
+        except ImportError as err:
+            self._handle_loop_error(err, "Grounding 模块导入失败")
+            return
+
+        try:
+            interval = float(self.interval_var.get().strip() or DEFAULT_INTERVAL)
+            interval = max(MIN_INTERVAL, min(MAX_INTERVAL, interval))
+        except Exception:
+            interval = DEFAULT_INTERVAL
+
+        try:
+            max_steps = int(float(self.max_steps_var.get().strip() or DEFAULT_MAX_STEPS))
+            max_steps = max(1, min(10000, max_steps))
+        except Exception:
+            max_steps = DEFAULT_MAX_STEPS
+
+        selection = self.grounding_selection_var.get()
+        config = GroundingLoopConfig(
+            api_key=self.api_key_var.get().strip(),
+            model=self.model_var.get().strip() or DEFAULT_MODEL,
+            vlm_enabled=not self.grounding_skip_vlm_var.get(),
+            skip_vlm=self.grounding_skip_vlm_var.get(),
+            selection_mode=selection,
+            target_window_keyword=self.target_window_var.get().strip(),
+            require_focus=self.require_focus_var.get(),
+            interval_sec=interval,
+            max_rounds=max_steps,
+        )
+
+        def _on_log(level: str, message: str) -> None:
+            if self.session_logger:
+                if level == "ERROR":
+                    self.session_logger.error(message)
+                elif level == "WARN":
+                    self.session_logger.warn(message)
+                elif level in ("CAP", "PER", "EXE", "VER", "BUDGET"):
+                    self.session_logger.info(f"[{level}] {message}")
+                else:
+                    self.session_logger.info(message)
+
+        def _on_status(message: str) -> None:
+            self.root.after(0, lambda m=message: self.compact_last_var.set(m[:48]))
+
+        callbacks = GroundingLoopCallbacks(
+            on_log=_on_log,
+            on_status=_on_status,
+            select_click_target=(
+                self._grounding_select_target if selection == "human" else None
+            ),
+            should_stop=lambda: not self.running_event.is_set(),
+        )
+
+        self._grounding_loop = GroundingLoop(config=config, callbacks=callbacks)
+        self._grounding_loop.reset()
+
+        if self.session_logger:
+            self.session_logger.info(
+                "Grounding 模式已启动",
+                {"selection": selection, "skip_vlm": config.skip_vlm},
+            )
+
+        try:
+            self._grounding_loop.run_loop(self.running_event, max_rounds=max_steps)
+        except Exception as err:
+            self._handle_loop_error(err, "Grounding 循环失败")
+        finally:
+            if self.session_logger:
+                self.session_logger.info("Grounding 循环结束")
 
     def _run_loop(self) -> None:
         try:

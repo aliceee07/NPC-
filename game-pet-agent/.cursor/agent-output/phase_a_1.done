@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "files": [
+    "src/pipeline/__init__.py",
+    "src/pipeline/types.py",
+    "src/services/__init__.py",
+    "src/services/capture.py",
+    "src/services/grounding_trace.py",
+    "src/services/llm_client.py",
+    "tests/test_capture_mapping.py",
+    "docs/reference/screenshots/README.md"
+  ]
+}

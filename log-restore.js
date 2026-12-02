@@ -7,14 +7,33 @@
            恢复 AuditLog session_id；UI 挂在周目入口遮罩。
      依赖：window.AuditLog、window.NPCConfig（archive 骨架）
      对外暴露：window.LogRestore
+
+     API 对齐（见 docs/ARCHITECTURE_REFERENCE.md §9.8）：
+     - 默认本地：页面 :8765 + local_server；本模块读 8765 与 audit-log 回退一致。
+     - 云端：优先读 CloudSync.BASE_URL + /api/logs/ndjson，与 audit-log 写入基址一致。
   ═══════════════════════════════════════════════════════════ */
 
   var LOG_API_ENDPOINT = "http://127.0.0.1:8765/api/logs/ndjson";
-  var RESTORE_FEATURE_LIST = ["loop_memory", "subconscious_settlement", "diary_generation"];
+  var RESTORE_FEATURE_LIST = [
+    "loop_memory",
+    "subconscious_settlement",
+    "diary_generation",
+    "candor_metrics_snapshot",
+    "release_gate_assessment",
+  ];
   var RESTORE_FEATURES = RESTORE_FEATURE_LIST.join(",");
   var STATIC_LOG_BASE = "logs/";
   var CHAR_IDS = ["char1", "char2", "char3"];
   var MAX_LOOP_INDEX = 10;
+
+  function getLogApiEndpoint() {
+    try {
+      if (window.CloudSync && window.CloudSync.BASE_URL) {
+        return String(window.CloudSync.BASE_URL).replace(/\/+$/, "") + "/api/logs/ndjson";
+      }
+    } catch (_) {}
+    return LOG_API_ENDPOINT;
+  }
 
   function emptyMutableSubconscious() {
     return {
@@ -23,6 +42,105 @@
       thresholdAdjustment: "",
       nextLoopPromptPatch: "",
     };
+  }
+
+  function emptyCrossReincarnationMetrics() {
+    return { totalGained: 0, totalLost: 0, fullyLitCharIds: [] };
+  }
+
+  function parseCrossReincarnationFromPayload(payload) {
+    var bucket = emptyCrossReincarnationMetrics();
+    if (!payload || typeof payload !== "object") return bucket;
+    var raw = payload.cross_reincarnation;
+    if (!raw || typeof raw !== "object") return bucket;
+    var gained = Number(raw.totalGained);
+    if (Number.isFinite(gained)) bucket.totalGained = Math.max(0, Math.floor(gained));
+    var lost = Number(raw.totalLost);
+    if (Number.isFinite(lost)) bucket.totalLost = Math.max(0, Math.floor(lost));
+    if (Array.isArray(raw.fullyLitCharIds)) {
+      bucket.fullyLitCharIds = raw.fullyLitCharIds.filter(function (id) {
+        return typeof id === "string" && id.length > 0;
+      });
+    }
+    return bucket;
+  }
+
+  function latestCandorMetricsRow(sessionRows) {
+    var row = latestRowFor(sessionRows, "candor_metrics_snapshot");
+    return row || null;
+  }
+
+  function latestCrossReincarnationMetrics(sessionRows) {
+    var row = latestCandorMetricsRow(sessionRows);
+    if (!row) return null;
+    return parseCrossReincarnationFromPayload(row.payload || {});
+  }
+
+  function parseGameplaySnapshotFromPayload(payload) {
+    if (!payload || typeof payload !== "object") return {};
+    var out = {};
+    var flower = Number(payload.flower_inventory);
+    if (Number.isFinite(flower)) out.flowerInventory = Math.max(0, Math.floor(flower));
+    var liberation = Number(payload.liberation_count);
+    if (Number.isFinite(liberation)) out.liberationCount = Math.max(0, Math.floor(liberation));
+    return out;
+  }
+
+  function latestGameplaySnapshot(sessionRows) {
+    var row = latestCandorMetricsRow(sessionRows);
+    if (!row) return {};
+    return parseGameplaySnapshotFromPayload(row.payload || {});
+  }
+
+  function latestReleaseGateVerdict(sessionRows, gateId, fromLoop) {
+    var row = latestRowFor(sessionRows, "release_gate_assessment", function (r) {
+      if (!r || !r.payload) return false;
+      if (r.payload.gate_id !== gateId) return false;
+      if (fromLoop == null) return true;
+      return Number(r.payload.from_loop) === Number(fromLoop);
+    });
+    if (!row || !row.payload || !row.payload.verdict || typeof row.payload.verdict !== "object") {
+      return null;
+    }
+    return row.payload.verdict;
+  }
+
+  function latestCrossGained(sessionRows) {
+    var metrics = latestCrossReincarnationMetrics(sessionRows);
+    return metrics ? Number(metrics.totalGained) || 0 : 0;
+  }
+
+  function resolveTargetLoopAfterCompleted(sessionRows, completedLoop) {
+    var current = Math.floor(Number(completedLoop));
+    if (!Number.isFinite(current) || current < 1) return null;
+    if (current >= MAX_LOOP_INDEX) return MAX_LOOP_INDEX;
+
+    if (current === 9) {
+      var v10 = latestReleaseGateVerdict(sessionRows, "truth_to_farewell_10", 9);
+      return v10 && v10.allowed === true ? 10 : 9;
+    }
+
+    if (current === 7 || current === 8) {
+      var v9 = latestReleaseGateVerdict(sessionRows, "dissolution_to_truth_9", current);
+      if (v9) return v9.allowed === true ? 9 : (current === 7 ? 8 : 7);
+      return latestCrossGained(sessionRows) > 50 ? 9 : (current === 7 ? 8 : 7);
+    }
+
+    if (current === 6) {
+      var row = latestCandorMetricsRow(sessionRows);
+      var loop = row && row.payload && row.payload.loop;
+      var gained = loop ? Number(loop.totalGained) || 0 : 0;
+      var lost = loop ? Number(loop.totalLost) || 0 : 0;
+      return lost > gained ? 7 : 8;
+    }
+
+    return current + 1;
+  }
+
+  function inferFlowerInventoryFromMetrics(metrics, liberationCount) {
+    if (!metrics || !Array.isArray(metrics.fullyLitCharIds)) return 0;
+    var spent = Math.max(0, Math.floor(Number(liberationCount) || 0));
+    return Math.max(0, metrics.fullyLitCharIds.length - spent);
   }
 
   function parseNdjsonText(text, defaultFeature) {
@@ -54,7 +172,7 @@
   }
 
   async function fetchRestoreLinesFromApi() {
-    var url = LOG_API_ENDPOINT + "?features=" + encodeURIComponent(RESTORE_FEATURES);
+    var url = getLogApiEndpoint() + "?features=" + encodeURIComponent(RESTORE_FEATURES);
     var res = await fetch(url, { method: "GET" });
     if (!res.ok) throw new Error("logs_api_" + res.status);
     var data = await res.json();
@@ -115,6 +233,15 @@
 
   // Phase 2：从 stageId 或 loopIndex 解析出整数 legacyLoopIndex（用于比较最大周目）
   function rowToLoopIdx(row) {
+    if (
+      row &&
+      row.feature === "diary_generation" &&
+      row.payload &&
+      row.payload.loop_index != null
+    ) {
+      var payloadIdx = Math.floor(Number(row.payload.loop_index));
+      if (Number.isFinite(payloadIdx) && payloadIdx >= 1) return payloadIdx;
+    }
     // 优先读 stage_id（Phase 2 新增字段）
     if (row.stage_id && typeof row.stage_id === "string" && window.StageCatalog) {
       var idx = window.StageCatalog.toLoopIndex(row.stage_id);
@@ -196,6 +323,106 @@
     return best;
   }
 
+  function sortedRows(rows, filterFn) {
+    return (rows || [])
+      .filter(function (row) {
+        if (!row || typeof row !== "object") return false;
+        return typeof filterFn === "function" ? !!filterFn(row) : true;
+      })
+      .sort(function (a, b) {
+        var ta = parseTimestamp(a.timestamp);
+        var tb = parseTimestamp(b.timestamp);
+        if (ta !== tb) return ta - tb;
+        return String(a.log_id || "").localeCompare(String(b.log_id || ""));
+      });
+  }
+
+  function extractDiaryBody(row) {
+    if (!row || row.feature !== "diary_generation") return "";
+    if (row.status && row.status !== "ok") return "";
+    var pl = row.payload || {};
+    var body = typeof pl.normalized_body === "string" ? pl.normalized_body : "";
+    return body.trim() ? body : "";
+  }
+
+  function buildNotebookEntry(row, loopIndex, body) {
+    var pl = row && row.payload ? row.payload : {};
+    return {
+      loopIndex: loopIndex,
+      headerLabel: "",
+      body: typeof body === "string" ? body : "",
+      tonePreset: {},
+      generatedAt: (row && row.timestamp) || new Date().toISOString(),
+      source: (pl.source_out === "ai") ? "ai" : ((body && body.trim()) ? "fallback" : "fallback"),
+      error: body && body.trim() ? null : "not_restored",
+    };
+  }
+
+  function sortNotebookEntries(entries) {
+    return (entries || []).slice().sort(function (a, b) {
+      var ta = parseTimestamp(a.generatedAt);
+      var tb = parseTimestamp(b.generatedAt);
+      if (ta !== tb) return ta - tb;
+      return Number(a.loopIndex || 0) - Number(b.loopIndex || 0);
+    });
+  }
+
+  function sourceIdsContain(row, logId) {
+    if (!row || !logId || !Array.isArray(row.source_ids)) return false;
+    return row.source_ids.indexOf(logId) >= 0;
+  }
+
+  function buildNotebookFromRows(rows) {
+    var memoryRows = sortedRows(rows, function (row) {
+      return row.feature === "loop_memory" && rowToLoopIdx(row) >= 1;
+    });
+    var diaryRows = sortedRows(rows, function (row) {
+      return row.feature === "diary_generation" && rowToLoopIdx(row) >= 1 && !!extractDiaryBody(row);
+    });
+
+    if (memoryRows.length === 0) {
+      return diaryRows.map(function (row) {
+        return buildNotebookEntry(row, rowToLoopIdx(row), extractDiaryBody(row));
+      });
+    }
+
+    var usedDiaryIds = {};
+    var notebook = [];
+    memoryRows.forEach(function (memoryRow, i) {
+      var loopIndex = rowToLoopIdx(memoryRow);
+      var startTs = parseTimestamp(memoryRow.timestamp);
+      var nextMemory = memoryRows[i + 1] || null;
+      var endTs = nextMemory ? parseTimestamp(nextMemory.timestamp) : Infinity;
+      var bestDiary = null;
+
+      diaryRows.forEach(function (diaryRow) {
+        var diaryLoop = rowToLoopIdx(diaryRow);
+        if (diaryLoop !== loopIndex) return;
+        var linked = sourceIdsContain(diaryRow, memoryRow.log_id);
+        var ts = parseTimestamp(diaryRow.timestamp);
+        var inWindow = ts >= startTs && ts < endTs;
+        if (!linked && !inWindow) return;
+        if (!bestDiary || String(diaryRow.timestamp || "") >= String(bestDiary.timestamp || "")) {
+          bestDiary = diaryRow;
+        }
+      });
+
+      if (bestDiary && bestDiary.log_id) usedDiaryIds[bestDiary.log_id] = true;
+      notebook.push(buildNotebookEntry(
+        bestDiary || memoryRow,
+        loopIndex,
+        bestDiary ? extractDiaryBody(bestDiary) : ""
+      ));
+    });
+
+    diaryRows.forEach(function (diaryRow) {
+      if (diaryRow.log_id && usedDiaryIds[diaryRow.log_id]) return;
+      notebook.push(buildNotebookEntry(diaryRow, rowToLoopIdx(diaryRow), extractDiaryBody(diaryRow)));
+    });
+
+    return sortNotebookEntries(notebook);
+  }
+
   function buildArchiveFromSession(session) {
     if (!session || !Array.isArray(session.rows) || session.rows.length === 0) {
       return null;
@@ -210,21 +437,18 @@
     });
     var hasCompletedLoop = !!memoryAtMax;
 
-    var targetLoop = hasCompletedLoop ? maxLoop + 1 : maxLoop;
+    var targetLoop = hasCompletedLoop ? resolveTargetLoopAfterCompleted(rows, maxLoop) : maxLoop;
     if (targetLoop > MAX_LOOP_INDEX) targetLoop = MAX_LOOP_INDEX;
     if (targetLoop < 1) return null;
 
     // Phase 2：计算 resume-state stageId
     var targetStageId = null;
-    var maxStageId = session.maxStageId || null;
-    if (window.StageCatalog && hasCompletedLoop && maxStageId) {
-      targetStageId = window.StageCatalog.nextStageId(maxStageId);
-    } else if (window.StageCatalog) {
+    if (window.StageCatalog) {
       targetStageId = window.StageCatalog.fromLoopIndex(targetLoop);
     }
 
     var summaryRow = latestRowFor(rows, "loop_memory", function (r) {
-      var li = Number(r.loop_index);
+      var li = rowToLoopIdx(r);
       return li >= 1 && li <= maxLoop;
     });
     var summary = "";
@@ -270,39 +494,23 @@
 
     if (charFound === 0 && !hasLoopMemory) return null;
 
-    var notebook = [];
-    rows.forEach(function (row) {
-      if (!row || row.feature !== "diary_generation") return;
-      if (row.status && row.status !== "ok") return;
-      var pl = row.payload || {};
-      var body = typeof pl.normalized_body === "string" ? pl.normalized_body : "";
-      if (!body.trim()) return;
-      var loopIndex = rowToLoopIdx(row);
-      if (!loopIndex || loopIndex < 1) return;
-      var rowStageId = (row.stage_id && typeof row.stage_id === "string") ? row.stage_id
-        : (window.StageCatalog ? window.StageCatalog.fromLoopIndex(loopIndex) : null);
-      var headerLabel = "";
-      try {
-        // Phase 2：优先使用 by-stageId 查询
-        if (rowStageId && window.NotebookConfig && typeof window.NotebookConfig.getTonePresetByStageId === "function") {
-          var tone = window.NotebookConfig.getTonePresetByStageId(rowStageId) || {};
-          headerLabel = tone.headerLabel || "";
-        } else if (window.NotebookConfig && typeof window.NotebookConfig.getTonePresetFor === "function") {
-          var tone2 = window.NotebookConfig.getTonePresetFor(loopIndex) || {};
-          headerLabel = tone2.headerLabel || "";
-        }
-      } catch (_) { /* ignore */ }
-      notebook.push({
-        loopIndex: loopIndex,
-        headerLabel: headerLabel || ("第 " + loopIndex + " 次轮回"),
-        body: body,
-        tonePreset: {},
-        generatedAt: row.timestamp || new Date().toISOString(),
-        source: (pl.source_out === "ai") ? "ai" : "fallback",
-        error: null,
-      });
+    var notebook = buildNotebookFromRows(rows);
+
+    var visitedLoopFlags = {};
+    notebook.forEach(function (entry) {
+      if (entry && entry.loopIndex >= 1 && entry.body && entry.body.trim()) {
+        visitedLoopFlags[String(entry.loopIndex)] = true;
+      }
     });
-    notebook.sort(function (a, b) { return a.loopIndex - b.loopIndex; });
+
+    var crossMetrics = latestCrossReincarnationMetrics(rows);
+    var gameplaySnapshot = latestGameplaySnapshot(rows);
+    var liberationCount = (typeof gameplaySnapshot.liberationCount === "number")
+      ? gameplaySnapshot.liberationCount
+      : 0;
+    var flowerInventory = (typeof gameplaySnapshot.flowerInventory === "number")
+      ? gameplaySnapshot.flowerInventory
+      : inferFlowerInventoryFromMetrics(crossMetrics, liberationCount);
 
     // Phase 2：推断 completed_stage_ids（所有 legacyLoopIndex < targetLoop 的 stage）
     var completedStageIds = [];
@@ -312,20 +520,39 @@
       });
     }
 
-    return {
-      archive: {
-        // v2 resume-state schema
-        archive_version:     2,
-        current_stage_id:    targetStageId,
-        completed_stage_ids: completedStageIds,
-        legacy_loop_index:   targetLoop,
-        // v1 兼容字段保留
-        loop_index:          targetLoop,
-        ran_at:              new Date().toISOString(),
-        characters:          characters,
-        summary:             summary,
-        notebook:            notebook,
+    var releaseGateVerdicts = {};
+    var dissolutionVerdict = latestReleaseGateVerdict(rows, "dissolution_to_truth_9");
+    var farewellVerdict = latestReleaseGateVerdict(rows, "truth_to_farewell_10", 9);
+    if (dissolutionVerdict) releaseGateVerdicts.dissolution_to_truth_9 = dissolutionVerdict;
+    if (farewellVerdict) releaseGateVerdicts.truth_to_farewell_10 = farewellVerdict;
+
+    var archive = {
+      // v2 resume-state schema
+      archive_version:     2,
+      current_stage_id:    targetStageId,
+      completed_stage_ids: completedStageIds,
+      legacy_loop_index:   targetLoop,
+      // v1 兼容字段保留
+      loop_index:          targetLoop,
+      ran_at:              new Date().toISOString(),
+      characters:          characters,
+      summary:             summary,
+      notebook:            notebook,
+      flowerInventory:     flowerInventory,
+      liberationCount:     liberationCount,
+      meta: {
+        visitedLoopFlags: visitedLoopFlags,
+        reincarnationOrdinal: notebook.length,
+        readyForLoop10: targetLoop >= MAX_LOOP_INDEX,
+        releaseGateVerdicts: releaseGateVerdicts,
       },
+    };
+    if (crossMetrics) {
+      archive.candorMetricsCrossReincarnation = crossMetrics;
+    }
+
+    return {
+      archive: archive,
       sessionId:        session.sessionId,
       targetLoopIndex:  targetLoop,
       sourceMaxLoop:    maxLoop,

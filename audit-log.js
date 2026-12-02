@@ -25,8 +25,8 @@
 
   /* ─── 常量 ──────────────────────────────────────────────────────── */
   var SESSION_LS_KEY = 'npc_audit_session_id';
-  // Phase 3：LOG_ENDPOINT 改为动态函数（父 agent 补丁3：严格判空 BASE_URL）
-  // var LOG_ENDPOINT = 'http://127.0.0.1:8765/api/log';  // 已废弃静态常量
+  // Phase 3：LOG_ENDPOINT 动态基址（本地 8765 / 云端 CloudSync.BASE_URL）。
+  // 与 log-restore 读端对齐说明：docs/ARCHITECTURE_REFERENCE.md §9.8
   function getLogEndpoint() {
     // 父 agent 补丁3：严格检查 BASE_URL 非空字符串，防止拼出错误 URL
     if (window.CloudSync &&
@@ -39,6 +39,8 @@
   var ALLOWED_FEATURES = {
     dialogue_npc: 1, api_connectivity_test: 1, ending_stage3: 1,
     loop_memory: 1, subconscious_settlement: 1, diary_generation: 1, artifact_registry: 1,
+    candor_metrics_snapshot: 1,
+    release_gate_assessment: 1,
   };
 
   /* ─── Session ───────────────────────────────────────────────────── */
@@ -152,11 +154,15 @@
       payload:     payload  || {},
     };
     try {
-      await fetch(getLogEndpoint(), {
+      var res = await fetch(getLogEndpoint(), {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify(entry),
       });
+      if (res && !res.ok) {
+        console.warn('[AuditLog] log rejected:', feature, res.status, res.statusText);
+        return null;
+      }
     } catch (fetchErr) {
       console.warn('[AuditLog] log dropped:', feature, fetchErr);
     }

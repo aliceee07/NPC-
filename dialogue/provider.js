@@ -10,6 +10,24 @@
     array: "ARRAY",
   };
 
+  function attachResponseMeta(target, meta) {
+    const obj = target && typeof target === "object" ? target : {};
+    Object.defineProperty(obj, "__npcMeta", {
+      value: meta,
+      enumerable: false,
+      configurable: true,
+    });
+    return obj;
+  }
+
+  function composeSystemPrompt(systemPrompt, masteredInfoBlock) {
+    const base = systemPrompt || "";
+    const block = (masteredInfoBlock || "").trim();
+    if (!block) return base;
+    if (!base) return block;
+    return base + "\n\n" + block;
+  }
+
   function normalizeSchema(schema) {
     if (!schema || typeof schema !== "object") return schema;
     const out = {};
@@ -35,12 +53,19 @@
     const {
       label,
       systemPrompt,
+      masteredInfoBlock,
       messages,
       responseSchema,
       signal,
       quietSidebarOnError,
       fetchTimeoutMs,
+      deferSidebarLog,
     } = options || {};
+
+    const effectiveSystemPrompt = composeSystemPrompt(
+      systemPrompt,
+      masteredInfoBlock
+    );
 
     const url =
       "https://generativelanguage.googleapis.com/v1beta/models/" +
@@ -57,8 +82,8 @@
       }));
 
     const body = {
-      systemInstruction: systemPrompt
-        ? { parts: [{ text: systemPrompt }] }
+      systemInstruction: effectiveSystemPrompt
+        ? { parts: [{ text: effectiveSystemPrompt }] }
         : undefined,
       contents,
       generationConfig: responseSchema
@@ -110,7 +135,9 @@
           rawJson?.error?.message ||
           `HTTP ${res.status}: ${JSON.stringify(rawJson).slice(0, 200)}`;
         D.output.appendAiOutput({ label: label || "AI 响应", error: errMsg, rawJson, usage });
-        throw new Error(`Gemini API 返回错误状态码: ${res.status} — ${errMsg}`);
+        const httpErr = new Error(`Gemini API 返回错误状态码: ${res.status} — ${errMsg}`);
+        httpErr._providerSidebarLogged = true;
+        throw httpErr;
       }
 
       let parsed = null;
@@ -120,19 +147,29 @@
         parsed = null;
       }
 
-      D.output.appendAiOutput({
-        label: label || "AI 响应",
-        thinking: thinkingText || null,
+      const meta = {
         rawJson,
-        parsed,
         usage,
-      });
+        thinking: thinkingText || null,
+      };
 
-      if (!parsed && responseSchema) {
-        throw new Error("Gemini 响应无法解析为预期 JSON。");
+      if (!deferSidebarLog) {
+        D.output.appendAiOutput({
+          label: label || "AI 响应",
+          thinking: meta.thinking,
+          rawJson,
+          parsed,
+          usage,
+        });
       }
 
-      return parsed || {};
+      if (!parsed && responseSchema) {
+        const parseErr = new Error("Gemini 响应无法解析为预期 JSON。");
+        parseErr.__npcMeta = meta;
+        throw parseErr;
+      }
+
+      return attachResponseMeta(parsed || {}, meta);
     } catch (err) {
       if (D.request.isAbortError(err)) {
         throw err;
@@ -147,6 +184,7 @@
             elapsedMs: Date.now() - t0,
           }),
         });
+        err._providerSidebarLogged = true;
       }
       D.request.logApi("Gemini", "请求失败", err);
       throw err;
@@ -157,17 +195,22 @@
     const {
       label,
       systemPrompt,
+      masteredInfoBlock,
       messages,
       responseSchema,
       signal,
       quietSidebarOnError,
       fetchTimeoutMs,
+      deferSidebarLog,
     } = options || {};
 
     const url = D.core.getSiliconFlowApiUrl();
 
     const openAiMessages = [];
-    let effectiveSystemPrompt = systemPrompt || "";
+    let effectiveSystemPrompt = composeSystemPrompt(
+      systemPrompt,
+      masteredInfoBlock
+    );
     if (responseSchema) {
       effectiveSystemPrompt +=
         "\n\n请严格按照以下 JSON Schema 返回纯 JSON，不得包含任何多余文字：\n" +
@@ -228,7 +271,9 @@
           rawJson?.error?.message ||
           `HTTP ${res.status}: ${JSON.stringify(rawJson).slice(0, 200)}`;
         D.output.appendAiOutput({ label: label || "AI 响应", error: errMsg, rawJson, usage });
-        throw new Error(`硅基流动 API 返回错误状态码: ${res.status} — ${errMsg}`);
+        const httpErr = new Error(`硅基流动 API 返回错误状态码: ${res.status} — ${errMsg}`);
+        httpErr._providerSidebarLogged = true;
+        throw httpErr;
       }
 
       const textContent = rawJson?.choices?.[0]?.message?.content || "";
@@ -240,18 +285,24 @@
         parsed = null;
       }
 
-      D.output.appendAiOutput({
-        label: label || "AI 响应",
-        rawJson,
-        parsed,
-        usage,
-      });
+      const meta = { rawJson, usage, thinking: null };
 
-      if (!parsed && responseSchema) {
-        throw new Error("硅基流动响应无法解析为预期 JSON。");
+      if (!deferSidebarLog) {
+        D.output.appendAiOutput({
+          label: label || "AI 响应",
+          rawJson,
+          parsed,
+          usage,
+        });
       }
 
-      return parsed || {};
+      if (!parsed && responseSchema) {
+        const parseErr = new Error("硅基流动响应无法解析为预期 JSON。");
+        parseErr.__npcMeta = meta;
+        throw parseErr;
+      }
+
+      return attachResponseMeta(parsed || {}, meta);
     } catch (err) {
       if (D.request.isAbortError(err)) {
         throw err;
@@ -266,6 +317,7 @@
             elapsedMs: Date.now() - t0,
           }),
         });
+        err._providerSidebarLogged = true;
       }
       D.request.logApi("SiliconFlow", "请求失败", err);
       throw err;
@@ -388,7 +440,9 @@
   }
 
   D.provider = {
+    composeSystemPrompt,
     normalizeSchema,
+    attachResponseMeta,
     buildMockFromSchema,
     callGeminiProvider,
     callSiliconFlowProvider,

@@ -49,11 +49,7 @@ description: NPC项目最终验收技能。当 .cursor/agent-output/implement_ou
 
 #### 验收项二：`<script>` 加载顺序完整性
 
-读取 `index.html`，确认当前 `<script>` 标签顺序与以下基准完全一致：
-
-```
-config.local.js → characters.js → dialogue.js → ending.js → loop.js → 内联脚本
-```
+读取 `index.html`，确认当前 `<script>` 标签顺序与 **`ARCHITECTURE.md` §3.2** 完全一致（勿使用过时基准）。
 
 检查要点：
 - 顺序是否被改变？
@@ -121,7 +117,7 @@ config.local.js → characters.js → dialogue.js → ending.js → loop.js → 
 
 ### 验收项二：`<script>` 加载顺序
 - 当前顺序：[列出 index.html 中的实际顺序]
-- 基准顺序：config.local.js → characters.js → dialogue.js → ending.js → loop.js → 内联脚本
+- 基准顺序：见 `ARCHITECTURE.md` §3.2
 - 结果：[PASS / FAIL：说明变化]
 
 ### 验收项三：window.* 公共 API 一致性

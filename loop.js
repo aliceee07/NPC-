@@ -31,12 +31,68 @@
     "如果还有一次机会，我想……",
   ].join("");
 
+  function defaultMeta() {
+    return {
+      visitedLoopFlags: {},
+      reincarnationOrdinal: 0,
+      readyForLoop10: false,
+      releaseGateVerdicts: {},
+    };
+  }
+
   const loopState = {
     currentLoopIndex: 1,
     lastLoopSummary: "",
     notebook: [],
-    completedStageIds: [],  // Phase 2 新增：已完成的 stageId 列表（随 injectArchive hydrate）
+    completedStageIds: [],
+    flowerInventory: 0,
+    liberationCount: 0,
+    farewellCharIds: [],
+    meta: defaultMeta(),
   };
+
+  function normalizeFarewellCharIds(raw) {
+    if (!Array.isArray(raw)) return [];
+    var order = ["char1", "char2", "char3"];
+    var seen = Object.create(null);
+    var out = [];
+    raw.forEach(function (id) {
+      var cid = String(id || "");
+      if (!cid || seen[cid] || order.indexOf(cid) < 0) return;
+      seen[cid] = true;
+      out.push(cid);
+    });
+    return out;
+  }
+
+  function normalizeVisitedFlags(raw) {
+    var out = {};
+    if (!raw || typeof raw !== "object") return out;
+    if (Array.isArray(raw)) {
+      raw.forEach(function (n) {
+        var idx = Math.floor(Number(n));
+        if (Number.isFinite(idx) && idx >= 1) out[String(idx)] = true;
+      });
+      return out;
+    }
+    Object.keys(raw).forEach(function (k) {
+      if (raw[k]) out[String(k)] = true;
+    });
+    return out;
+  }
+
+  function normalizeMeta(raw) {
+    var base = defaultMeta();
+    if (!raw || typeof raw !== "object") return base;
+    base.visitedLoopFlags = normalizeVisitedFlags(raw.visitedLoopFlags);
+    var ord = Number(raw.reincarnationOrdinal);
+    if (Number.isFinite(ord) && ord >= 0) base.reincarnationOrdinal = Math.floor(ord);
+    base.readyForLoop10 = !!raw.readyForLoop10;
+    if (raw.releaseGateVerdicts && typeof raw.releaseGateVerdicts === 'object') {
+      base.releaseGateVerdicts = Object.assign({}, raw.releaseGateVerdicts);
+    }
+    return base;
+  }
 
   // ──────────────────────────────────────────────────────────────
   // Phase 2：三路径级升级函数（§3.3）
@@ -124,6 +180,40 @@
     return upgradePendingArchive(raw);
   }
 
+  const OBFUSCATED_NOTEBOOK_HEADER = "轮回了不知道多少次……";
+
+  /** 页眉「轮回 N」= 笔记本第 N 页（玩家已完成的轮回次数），与周目 loopIndex 无关。7–8 周目固定模糊页眉。 */
+  function formatNotebookHeaderLabel(loopIndex, pageOrdinal) {
+    var li = Number(loopIndex);
+    if (Number.isFinite(li) && li >= 1) {
+      try {
+        if (window.NotebookConfig && typeof window.NotebookConfig.isObfuscatedLoop === "function") {
+          if (window.NotebookConfig.isObfuscatedLoop(li)) return OBFUSCATED_NOTEBOOK_HEADER;
+        }
+      } catch (_) { /* ignore */ }
+    }
+    var page = Math.max(1, Math.floor(Number(pageOrdinal) || 1));
+    return "轮回 " + page;
+  }
+
+  function relabelNotebookHeaders() {
+    loopState.notebook.forEach(function (entry, i) {
+      if (!entry) return;
+      var label = formatNotebookHeaderLabel(entry.loopIndex, i + 1);
+      entry.headerLabel = label;
+      if (entry.tonePreset && typeof entry.tonePreset === "object") {
+        entry.tonePreset.headerLabel = label;
+      }
+    });
+  }
+
+  function syncReincarnationOrdinalFromNotebook() {
+    var n = loopState.notebook.length;
+    if (loopState.meta.reincarnationOrdinal < n) {
+      loopState.meta.reincarnationOrdinal = n;
+    }
+  }
+
   /* ─── notebook entry 归一化 ───────────────────────────────── */
   function normalizeNotebookEntries(raw) {
     if (!Array.isArray(raw)) return [];
@@ -176,6 +266,36 @@
     }
   }
 
+  function resetCandorForNewJourney() {
+    if (window.CandorMetrics && typeof window.CandorMetrics.reset === "function") {
+      window.CandorMetrics.reset();
+    }
+    if (window.CandorHeartFx && typeof window.CandorHeartFx.reset === "function") {
+      window.CandorHeartFx.reset();
+    }
+  }
+
+  function loadCandorForContinueJourney(archive) {
+    var cross = archive && archive.candorMetricsCrossReincarnation;
+    if (cross &&
+        window.CandorMetrics &&
+        typeof window.CandorMetrics.restoreCrossReincarnation === "function") {
+      window.CandorMetrics.restoreCrossReincarnation(cross);
+      return;
+    }
+    if (window.CandorMetrics && typeof window.CandorMetrics.loadFromStorage === "function") {
+      window.CandorMetrics.loadFromStorage();
+    }
+  }
+
+  function syncFlowerInventoryUi(opts) {
+    if (window.FlowerInventoryUi && typeof window.FlowerInventoryUi.sync === "function") {
+      try {
+        window.FlowerInventoryUi.sync(opts || null);
+      } catch (_) { /* ignore */ }
+    }
+  }
+
   function finishLoopSelect() {
     releaseInterceptor();
     if (window.NPCNotebookUi && typeof window.NPCNotebookUi.syncPanelVisibility === "function") {
@@ -183,6 +303,7 @@
         window.NPCNotebookUi.syncPanelVisibility();
       } catch (_) { /* ignore */ }
     }
+    syncFlowerInventoryUi();
     notifyIntroReady();
   }
 
@@ -224,15 +345,36 @@
      INJECTION  —  将 mutableSubconscious 注入角色
   ═══════════════════════════════════════════════════════════ */
 
+  /* dejaVuLevel（存档，0–6，=上轮敞开心扉终值）→ 下轮初始 currentCandor：折半后向下取整 */
+  function dejaVuLevelToInitialCandor(dejaVuLevel) {
+    var level = Number(dejaVuLevel);
+    if (!Number.isFinite(level) || level <= 0) return 0;
+    return Math.floor(level / 2);
+  }
+
+  function buildInitialCandorByCharId(characters) {
+    var map = {};
+    if (!characters || typeof characters !== "object") return map;
+    Object.keys(characters).forEach(function (charId) {
+      var entry = characters[charId];
+      if (!entry || !entry.mutableSubconscious) return;
+      var initial = dejaVuLevelToInitialCandor(entry.mutableSubconscious.dejaVuLevel);
+      if (initial <= 0) return;
+      map[charId] = initial;
+    });
+    return map;
+  }
+
   function injectArchive(archive) {
     if (!archive || !archive.characters) return;
 
-    // 先清空当前局所有对话状态，避免跨轮状态残留（closingStreaks / dialogueHistories / candor）
-    if (window.DialogueState && window.DialogueState.resetForNewLoop) {
-      window.DialogueState.resetForNewLoop();
-    }
-
     const chars = archive.characters;
+    var initialCandorByCharId = buildInitialCandorByCharId(chars);
+
+    // 先清空当前局对话状态；candor 由 archive.dejaVuLevel 初始化（无则仍为 0）
+    if (window.DialogueState && window.DialogueState.resetForNewLoop) {
+      window.DialogueState.resetForNewLoop({ initialCandorByCharId: initialCandorByCharId });
+    }
     /* 当前周目编号：优先读 v2 存档的 legacy_loop_index；回退 loopState.currentLoopIndex；
        最后兜底 archive.loop_index（v1 兼容）。
        注意：injectArchive 只读取已升级好的字段，不做推断（父 agent 补丁2）。 */
@@ -263,7 +405,10 @@
           ? window.NPCLoopMemory.getStaticPatchFor(charId, loopIdx)
           : "";
         if (window.NPCConfig && window.NPCConfig.injectSubconscious) {
-          window.NPCConfig.injectSubconscious(charId, entry.mutableSubconscious, { staticPatch: staticPatch });
+          window.NPCConfig.injectSubconscious(charId, entry.mutableSubconscious, {
+            staticPatch: staticPatch,
+            staticPatchMode: loopIdx >= 9 ? "explicit" : "vague",
+          });
         }
         // 对话层同步：从 baseCharacters 读取注入后的规范值，避免重复追加
         if (window.DialogueState && window.DialogueState.patchCharacter) {
@@ -285,6 +430,36 @@
 
     loopState.lastLoopSummary = archive.summary || "";
     loopState.notebook = normalizeNotebookEntries(archive.notebook);
+    loopState.flowerInventory = Math.max(0, Math.floor(Number(archive.flowerInventory) || 0));
+    loopState.liberationCount = Math.max(0, Math.floor(Number(archive.liberationCount) || 0));
+    loopState.farewellCharIds = normalizeFarewellCharIds(archive.farewellCharIds);
+    if (loopState.farewellCharIds.length < loopState.liberationCount) {
+      loopState.farewellCharIds = normalizeFarewellCharIds(
+        loopState.farewellCharIds.concat(
+          ["char1", "char2", "char3"].filter(function (cid) {
+            return loopState.farewellCharIds.indexOf(cid) < 0;
+          }).slice(0, loopState.liberationCount - loopState.farewellCharIds.length)
+        )
+      );
+    }
+    loopState.meta = normalizeMeta(archive.meta);
+    relabelNotebookHeaders();
+    syncReincarnationOrdinalFromNotebook();
+    syncFlowerInventoryUi();
+    if (
+      loopIdx === 10
+      && window.DialogueState
+      && typeof window.DialogueState.applyFarewellCharacters === "function"
+    ) {
+      window.DialogueState.applyFarewellCharacters(loopState.farewellCharIds.slice());
+    }
+    if (
+      loopIdx === 10
+      && window.LoopFlowerActions
+      && typeof window.LoopFlowerActions.resetLoop10SessionState === "function"
+    ) {
+      window.LoopFlowerActions.resetLoop10SessionState();
+    }
   }
 
   /* ═══════════════════════════════════════════════════════════
@@ -338,19 +513,10 @@
     if (nextLoop === null) return false;
     if (nextLoop > maxLoop) nextLoop = maxLoop;
     loopState.currentLoopIndex = nextLoop;
+    loadCandorForContinueJourney(upgraded);
     injectArchive(upgraded);
 
-    // 显示「记忆已延续」提示，1.5s 后自动进入 intro
-    var ov = createOverlay();
-    var wrap = document.createElement("div");
-    wrap.className = "ls-options";
-    var msg = document.createElement("p");
-    msg.className = "ls-auto-msg";
-    msg.textContent = "— 记忆已延续 · 第 " + loopState.currentLoopIndex + " 周目 —";
-    wrap.appendChild(msg);
-    ov.appendChild(wrap);
-
-    dismissOverlay(ov, 1500, finishLoopSelect);
+    finishLoopSelect();
     return true;
   }
 
@@ -403,15 +569,16 @@
       if (window.NotebookConfig && typeof window.NotebookConfig.getTonePresetFor === "function") {
         tone = window.NotebookConfig.getTonePresetFor(i) || {};
       }
+      var pageLabel = formatNotebookHeaderLabel(i, entries.length + 1);
       entries.push({
         loopIndex: i,
-        headerLabel: tone.headerLabel || ("第 " + i + " 次轮回"),
+        headerLabel: pageLabel,
         body: buildTestNotebookBody(i),
         tonePreset: {
           emotion: tone.emotion || "",
           memoryLevel: tone.memoryLevel || "",
           infoSnippet: tone.infoSnippet || "",
-          headerLabel: tone.headerLabel || "",
+          headerLabel: pageLabel,
         },
         generatedAt: new Date().toISOString(),
         source: "mock",
@@ -451,12 +618,24 @@
   }
 
   function buildTestJumpArchive(targetLoopIndex) {
+    var flags = {};
+    var maxPrev = Math.min(Number(targetLoopIndex) - 1, MAX_TEST_LOOP_INDEX);
+    for (var vi = 1; vi <= maxPrev; vi++) {
+      if (Number.isFinite(maxPrev) && maxPrev >= 1) flags[String(vi)] = true;
+    }
     return {
       loop_index: targetLoopIndex - 1,
       ran_at: new Date().toISOString(),
       characters: buildTestCharactersArchive(targetLoopIndex),
       summary: "[测试] 直接跳转至第 " + targetLoopIndex + " 周目",
       notebook: buildTestNotebookEntries(targetLoopIndex),
+      flowerInventory: targetLoopIndex >= 4 ? Math.max(0, maxPrev) : 0,
+      liberationCount: 0,
+      meta: {
+        visitedLoopFlags: flags,
+        reincarnationOrdinal: Math.max(0, maxPrev),
+        readyForLoop10: targetLoopIndex >= 10,
+      },
     };
   }
 
@@ -587,6 +766,16 @@
     /* ── 选项 A：新的旅程 ── */
     optA.addEventListener("click", function () {
       loopState.currentLoopIndex = 1;
+      loopState.lastLoopSummary = "";
+      loopState.notebook = [];
+      loopState.flowerInventory = 0;
+      loopState.liberationCount = 0;
+      loopState.farewellCharIds = [];
+      loopState.meta = defaultMeta();
+      if (window.LoopVisitTracker && typeof window.LoopVisitTracker.clearVisitedFlags === "function") {
+        window.LoopVisitTracker.clearVisitedFlags();
+      }
+      resetCandorForNewJourney();
       dismissOverlay(ov, 0, finishLoopSelect);
     });
 
@@ -611,6 +800,7 @@
     testConfirmBtn.addEventListener("click", function () {
       var target = Number(testSelect.value);
       if (!applyTestLoopJump(target, null)) return;
+      loadCandorForContinueJourney();
 
       testBox.style.display = "none";
       var previewWrap = document.createElement("div");
@@ -712,6 +902,11 @@
     loopState.currentLoopIndex = 1;
     loopState.lastLoopSummary = "";
     loopState.notebook = [];
+    loopState.flowerInventory = 0;
+    loopState.liberationCount = 0;
+    loopState.farewellCharIds = [];
+    loopState.meta = defaultMeta();
+    resetCandorForNewJourney();
     finishLoopSelect();
     return true;
   }
@@ -768,6 +963,8 @@
       const normalized = normalizeNotebookEntries([entry]);
       if (normalized.length === 0) return;
       loopState.notebook.push(normalized[0]);
+      relabelNotebookHeaders();
+      syncReincarnationOrdinalFromNotebook();
     },
     /* F-004c：AI 真生成成功后，用真实 entry 替换最后一条 fallback 占位。
        仅当 entry.loopIndex 与最后一条相同（或最后一条 loopIndex 缺失）时替换；
@@ -782,6 +979,100 @@
       } else {
         loopState.notebook.push(normalized[0]);
       }
+      relabelNotebookHeaders();
+      syncReincarnationOrdinalFromNotebook();
+    },
+    formatNotebookHeaderLabel: formatNotebookHeaderLabel,
+    getNotebookHeaderLabel: function (entry, pageIndex) {
+      var page = (typeof pageIndex === "number" && pageIndex >= 0) ? pageIndex + 1 : 1;
+      if (entry && typeof entry.loopIndex === "number") {
+        return formatNotebookHeaderLabel(entry.loopIndex, page);
+      }
+      return formatNotebookHeaderLabel(1, page);
+    },
+    getFlowerInventory: function () { return loopState.flowerInventory; },
+    addFlower: function (n) {
+      var delta = Math.floor(Number(n) || 1);
+      if (delta > 0) {
+        loopState.flowerInventory += delta;
+        syncFlowerInventoryUi({ pulse: true });
+      }
+    },
+    consumeFlower: function (n) {
+      var need = Math.floor(Number(n) || 1);
+      if (loopState.flowerInventory < need) return false;
+      loopState.flowerInventory -= need;
+      syncFlowerInventoryUi();
+      return true;
+    },
+    getLiberationCount: function () { return loopState.liberationCount; },
+    incrementLiberation: function () {
+      loopState.liberationCount += 1;
+      return loopState.liberationCount;
+    },
+    getFarewellCharIds: function () {
+      return loopState.farewellCharIds.slice();
+    },
+    addFarewellChar: function (charId) {
+      var cid = String(charId || "");
+      if (!cid || loopState.farewellCharIds.indexOf(cid) >= 0) return loopState.farewellCharIds.slice();
+      loopState.farewellCharIds.push(cid);
+      return loopState.farewellCharIds.slice();
+    },
+    getMeta: function () {
+      return {
+        visitedLoopFlags: Object.assign({}, loopState.meta.visitedLoopFlags),
+        reincarnationOrdinal: loopState.meta.reincarnationOrdinal,
+        readyForLoop10: loopState.meta.readyForLoop10,
+        releaseGateVerdicts: Object.assign({}, loopState.meta.releaseGateVerdicts || {}),
+      };
+    },
+    getReleaseGateVerdict: function (gateId) {
+      if (!gateId) return null;
+      var v = loopState.meta.releaseGateVerdicts && loopState.meta.releaseGateVerdicts[gateId];
+      return v && typeof v === 'object' ? Object.assign({}, v) : null;
+    },
+    setReleaseGateVerdict: function (gateId, verdict) {
+      if (!gateId || !verdict || typeof verdict !== 'object') return;
+      if (!loopState.meta.releaseGateVerdicts) loopState.meta.releaseGateVerdicts = {};
+      loopState.meta.releaseGateVerdicts[gateId] = Object.assign({}, verdict);
+    },
+    getReincarnationOrdinal: function () {
+      return loopState.meta.reincarnationOrdinal;
+    },
+    incrementReincarnationOrdinal: function () {
+      loopState.meta.reincarnationOrdinal += 1;
+      return loopState.meta.reincarnationOrdinal;
+    },
+    getVisitedLoopFlags: function () {
+      return Object.assign({}, loopState.meta.visitedLoopFlags);
+    },
+    markLoopVisited: function (loopIndex) {
+      var idx = Math.floor(Number(loopIndex));
+      if (!Number.isFinite(idx) || idx < 1) return;
+      loopState.meta.visitedLoopFlags[String(idx)] = true;
+    },
+    clearVisitedLoopFlags: function () {
+      loopState.meta.visitedLoopFlags = {};
+    },
+    isReadyForLoop10: function () {
+      return !!loopState.meta.readyForLoop10;
+    },
+    setReadyForLoop10: function (value) {
+      loopState.meta.readyForLoop10 = !!value;
+    },
+    exportGameplayFields: function () {
+      return {
+        flowerInventory: loopState.flowerInventory,
+        liberationCount: loopState.liberationCount,
+        farewellCharIds: loopState.farewellCharIds.slice(),
+        meta: {
+          visitedLoopFlags: Object.assign({}, loopState.meta.visitedLoopFlags),
+          reincarnationOrdinal: loopState.meta.reincarnationOrdinal,
+          readyForLoop10: loopState.meta.readyForLoop10,
+          releaseGateVerdicts: Object.assign({}, loopState.meta.releaseGateVerdicts || {}),
+        },
+      };
     },
   };
 })();
