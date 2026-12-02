@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>流浪者与三个路人 · V3</title>
+  <link rel="stylesheet" href="/v3/game.css">
+  <script type="module" src="/v3/app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#play-main">跳到游戏</a>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <h1>流浪者与三个路人 <span class="version">V3</span></h1>
+      </div>
+      <div class="save-tools">
+        <button class="button button-quiet" id="import-save" type="button">导入存档</button>
+        <button class="button button-quiet" id="export-save" type="button" hidden>导出存档</button>
+        <input id="save-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </header>
+
+  <div class="request-status" id="request-status" role="status" hidden></div>
+  <div class="error-banner" id="game-error" hidden>
+    <p id="error-message" role="alert"></p>
+    <button class="button button-quiet" id="retry-request" type="button" hidden>重试</button>
+    <button class="button button-quiet" id="dismiss-error" type="button">关闭</button>
+  </div>
+
+  <main class="layout" id="play-main" tabindex="-1">
+    <section class="welcome" id="welcome" aria-labelledby="welcome-title">
+      <div class="welcome-scene" aria-hidden="true"></div>
+      <div class="welcome-inner">
+        <h2 id="welcome-title">开启轮回</h2>
+        <p>每一轮都有一件等不及的事。你可以先去做，也可以先问问它为什么非做不可。</p>
+        <form id="start-form">
+          <label for="model-mode">演绎方式</label>
+          <select id="model-mode" name="mode" required disabled></select>
+          <details class="seed-details">
+            <summary>固定种子</summary>
+            <label for="seed">数字种子（可选）</label>
+            <input id="seed" name="seed" type="number" min="0" max="4294967295" step="1" inputmode="numeric" autocomplete="off">
+          </details>
+          <button class="button button-primary" id="start-game" type="submit" disabled>进入街道</button>
+        </form>
+      </div>
+    </section>
+
+    <div class="game" id="game" hidden>
+      <ul class="mode-notices" id="mode-notices" hidden></ul>
+      <div class="play-column">
+        <section class="story-card" aria-labelledby="story-title">
+          <div class="scene">
+            <div class="scene-topline">
+              <div>
+                <p id="stage-label" class="stage-label"></p>
+                <div id="stage-progress" class="stage-progress" aria-hidden="true"></div>
+              </div>
+              <div class="remaining" id="remaining">
+                <span class="remaining-caption">行动点</span>
+                <span id="action-points" class="remaining-count"></span>
+              </div>
+            </div>
+            <h2 id="story-title" tabindex="-1"></h2>
+            <p class="premise" id="story-premise"></p>
+            <div class="objective">
+              <div>
+                <p class="caption">眼前的事</p>
+                <p class="objective-text" id="objective"></p>
+              </div>
+              <span id="objective-complete" class="goal-tag" hidden>已达成</span>
+            </div>
+          </div>
+
+          <div class="story-body">
+            <aside class="fact" id="discovered-fact" aria-labelledby="fact-title" hidden>
+              <p class="caption">已查证的事实</p>
+              <h3 id="fact-title"></h3>
+              <p id="fact-text"></p>
+            </aside>
+            <section class="transcript" id="transcript-panel" aria-labelledby="transcript-title" hidden>
+              <h3 id="transcript-title">现场记录</h3>
+              <ol class="event-list" id="transcript" tabindex="0"></ol>
+            </section>
+            <p class="sr-only" id="turn-announcement" role="status" aria-atomic="true"></p>
+          </div>
+        </section>
+
+        <section class="action-panel" id="actions" aria-labelledby="actions-title">
+          <div class="panel-header">
+            <h3 id="actions-title">接下来做什么</h3>
+            <div class="action-tools">
+              <a href="#free-text">自由输入</a>
+              <button id="wait-action" class="button button-quiet" type="button" data-action-id="wait">等待 · 1 点</button>
+            </div>
+          </div>
+          <ul class="choices" id="choices"></ul>
+          <p class="settle-prompt" id="settle-prompt" hidden>你已经办成眼前的事。可以收幕，也可以继续调查。</p>
+          <button class="button button-primary" id="settle-round" type="button" hidden>结算本轮</button>
+          <form class="free-form" id="free-form">
+            <label for="free-text">自由行动</label>
+            <textarea id="free-text" name="action" rows="2" required placeholder="写下你要做的事，或你想说的话。"></textarea>
+            <div class="free-controls">
+              <a href="#journal" class="memory-link" id="memory-link" hidden>在笔记里选择要引用的记忆</a>
+              <button class="button button-primary" id="send-action" type="submit">执行行动</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="settlement" id="settlement" aria-labelledby="settlement-title" hidden>
+          <p class="caption" id="settlement-grade"></p>
+          <h3 id="settlement-title" tabindex="-1"></h3>
+          <p id="settlement-text"></p>
+          <button class="button button-primary" id="next-round" type="button">开始下一轮</button>
+          <button class="button button-primary" id="new-journey" type="button" hidden>开启新旅程</button>
+        </section>
+      </div>
+
+      <aside class="notebook" aria-label="随身笔记">
+        <section class="notebook-section" aria-labelledby="player-title">
+          <div class="panel-header">
+            <h3 id="player-title">你的属性</h3>
+            <span class="subtle" id="player-xp"></span>
+          </div>
+          <dl class="attributes" id="player-stats"></dl>
+          <div id="growth" class="growth" hidden>
+            <p id="growth-label"></p>
+            <div class="growth-buttons" id="growth-buttons"></div>
+          </div>
+        </section>
+
+        <section class="notebook-section" aria-labelledby="people-title">
+          <h3 id="people-title">街上的人</h3>
+          <ul class="people-list" id="people"></ul>
+        </section>
+
+        <section class="notebook-section journal" id="journal" aria-labelledby="journal-title" tabindex="-1">
+          <div class="panel-header">
+            <h3 id="journal-title">轮回笔记</h3>
+            <span class="subtle" id="journal-count"></span>
+          </div>
+          <p class="empty" id="journal-empty">还没有可带入下一轮的记忆。</p>
+          <p class="subtle journal-hint" id="journal-help" hidden>选中你想在行动中引用的记忆。</p>
+          <ul class="memory-list" id="memories"></ul>
+        </section>
+      </aside>
+
+    </div>
+  </main>
+</body>
+</html>

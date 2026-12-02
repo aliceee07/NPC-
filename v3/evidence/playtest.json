@@ -1,0 +1,1522 @@
+{
+  "purpose": "Local session audit projection. Blind playtests used a fixed pre-tuning story. The guided end-to-end run used live Codex responses.",
+  "blind": [
+    {
+      "strategy": "谨慎探索",
+      "id": "42f530d2-370a-455e-bc05-94cfb5cc136c",
+      "mode": "mock",
+      "seed": 0,
+      "won": false,
+      "grade": "perfect",
+      "notices": [],
+      "journal": [
+        {
+          "id": "own-call",
+          "title": "我从灯外开口"
+        }
+      ],
+      "modelCounts": {},
+      "events": [
+        {
+          "event": "opening",
+          "stage": "orientation",
+          "attempt": 1,
+          "title": "灯还亮着",
+          "objective": "关门前，把求助信交到还亮着灯的值班处。",
+          "budget": 8,
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "ask-reader",
+          "label": "向小一打听值班处怎么走",
+          "result": true,
+          "remaining": 8,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一把书的封面压平。他指给你看一条有灯的正路，又说从街外看，值班室边还有一条短些的通道。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "我只能讲我眼睛看见的。你先说要弄清哪一段。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "recruit-reader",
+          "label": "请小一帮你确认侧门门牌",
+          "result": true,
+          "remaining": 7,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一把书夹在臂弯里，答应陪你走到门牌前。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "好。我把我能做的那一件做到，剩下的还是你来决定。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "reader-shortcut",
+          "label": "让小一认门牌，走亮处的侧道",
+          "result": true,
+          "remaining": 6,
+          "roll": {
+            "dice": [
+              6,
+              1
+            ],
+            "actor": "char1",
+            "attribute": "insight",
+            "attributeValue": 2,
+            "modifier": 1,
+            "total": 10,
+            "dc": 7
+          },
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一在相似的门牌里认出了值班处旧号。他停在亮处，你从侧道赶到玻璃门前。小二正把相机挂回胸前。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "看清楚了。那就照眼前这个办法试一次。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "ask-camera",
+          "label": "请小二说说刚才拍到的门口",
+          "result": true,
+          "remaining": 6,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小二把屏幕朝你拨了一下。刚才的照片里，今日通知只盖住告示一半，旧纸下面还有两行。",
+          "npc": {
+            "id": "char2",
+            "name": "小二",
+            "text": "行，我听着。说具体点，这条街上多的是一句话说不清的事。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "read-camera-copy",
+          "label": "对照小二屏幕上落在告示底端的字",
+          "result": true,
+          "remaining": 6,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "你在屏幕上看清了旧告示。旁边小店的木牌被收进去，三三在门外停了一下。",
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "ask-shopkeeper",
+          "label": "请三三在门外等你一句答复",
+          "result": true,
+          "remaining": 6,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "三三站回自己的门边，还能一眼看见你。她用很轻的声音说，自己等到这扇窗有动静再走。",
+          "npc": {
+            "id": "char3",
+            "name": "三三",
+            "text": "我、我其实也一直在想这个……你往下说吧。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "call-with-neighbour",
+          "label": "请三三作见证，当面向窗口求助",
+          "result": true,
+          "remaining": 5,
+          "roll": null,
+          "grade": "perfect",
+          "notesUsed": [],
+          "feedback": "门铃响过，三三在隔壁门前应了一声，证明你就在外面。窗口的人立即看向你。你把自己的位置和请求说完，站到灯下等到了答复。",
+          "model": []
+        }
+      ]
+    },
+    {
+      "strategy": "激进冒险",
+      "id": "f4405327-fca6-48a2-a72d-af567973a773",
+      "mode": "mock",
+      "seed": 0,
+      "won": false,
+      "grade": "death",
+      "notices": [],
+      "journal": [],
+      "modelCounts": {},
+      "events": [
+        {
+          "event": "opening",
+          "stage": "orientation",
+          "attempt": 1,
+          "title": "灯还亮着",
+          "objective": "关门前，把求助信交到还亮着灯的值班处。",
+          "budget": 8,
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "risk-alley",
+          "label": "赌一把，从暗巷抄近路",
+          "result": false,
+          "remaining": 7,
+          "roll": {
+            "dice": [
+              6,
+              1
+            ],
+            "actor": "player",
+            "attribute": "adapt",
+            "attributeValue": 1,
+            "modifier": 0,
+            "total": 8,
+            "dc": 11
+          },
+          "grade": "death",
+          "notesUsed": [],
+          "feedback": "暗处的脚步突然停在你身后。值班处的灯还亮着，你却再也走不到了。",
+          "model": []
+        }
+      ]
+    },
+    {
+      "strategy": "社交说服",
+      "id": "08412cd7-20fc-48cf-b4b3-5e66aa9fa5e5",
+      "mode": "mock",
+      "seed": 0,
+      "won": false,
+      "grade": "perfect",
+      "notices": [],
+      "journal": [
+        {
+          "id": "own-call",
+          "title": "我从灯外开口"
+        }
+      ],
+      "modelCounts": {},
+      "events": [
+        {
+          "event": "opening",
+          "stage": "orientation",
+          "attempt": 1,
+          "title": "灯还亮着",
+          "objective": "关门前，把求助信交到还亮着灯的值班处。",
+          "budget": 8,
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "ask-reader",
+          "label": "向小一打听值班处怎么走",
+          "result": true,
+          "remaining": 8,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一把书的封面压平。他指给你看一条有灯的正路，又说从街外看，值班室边还有一条短些的通道。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "我只能讲我眼睛看见的。你先说要弄清哪一段。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "recruit-reader",
+          "label": "请小一帮你确认侧门门牌",
+          "result": true,
+          "remaining": 7,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一把书夹在臂弯里，答应陪你走到门牌前。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "好。我把我能做的那一件做到，剩下的还是你来决定。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "reader-shortcut",
+          "label": "让小一认门牌，走亮处的侧道",
+          "result": true,
+          "remaining": 6,
+          "roll": {
+            "dice": [
+              6,
+              1
+            ],
+            "actor": "char1",
+            "attribute": "insight",
+            "attributeValue": 2,
+            "modifier": 1,
+            "total": 10,
+            "dc": 7
+          },
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一在相似的门牌里认出了值班处旧号。他停在亮处，你从侧道赶到玻璃门前。小二正把相机挂回胸前。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "看清楚了。那就照眼前这个办法试一次。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "ask-camera",
+          "label": "请小二说说刚才拍到的门口",
+          "result": true,
+          "remaining": 6,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小二把屏幕朝你拨了一下。刚才的照片里，今日通知只盖住告示一半，旧纸下面还有两行。",
+          "npc": {
+            "id": "char2",
+            "name": "小二",
+            "text": "行，我听着。说具体点，这条街上多的是一句话说不清的事。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "read-camera-copy",
+          "label": "对照小二屏幕上落在告示底端的字",
+          "result": true,
+          "remaining": 6,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "你在屏幕上看清了旧告示。旁边小店的木牌被收进去，三三在门外停了一下。",
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "ask-shopkeeper",
+          "label": "请三三在门外等你一句答复",
+          "result": true,
+          "remaining": 6,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "三三站回自己的门边，还能一眼看见你。她用很轻的声音说，自己等到这扇窗有动静再走。",
+          "npc": {
+            "id": "char3",
+            "name": "三三",
+            "text": "我、我其实也一直在想这个……你往下说吧。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "call-with-neighbour",
+          "label": "请三三作见证，当面向窗口求助",
+          "result": true,
+          "remaining": 5,
+          "roll": null,
+          "grade": "perfect",
+          "notesUsed": [],
+          "feedback": "门铃响过，三三在隔壁门前应了一声，证明你就在外面。窗口的人立即看向你。你把自己的位置和请求说完，站到灯下等到了答复。",
+          "model": []
+        }
+      ]
+    },
+    {
+      "strategy": "数值优化",
+      "id": "2b8ad8ae-f0ea-45a0-b926-052eaad5c947",
+      "mode": "mock",
+      "seed": 0,
+      "won": false,
+      "grade": "perfect",
+      "notices": [],
+      "journal": [
+        {
+          "id": "own-call",
+          "title": "我从灯外开口"
+        }
+      ],
+      "modelCounts": {},
+      "events": [
+        {
+          "event": "opening",
+          "stage": "orientation",
+          "attempt": 1,
+          "title": "灯还亮着",
+          "objective": "关门前，把求助信交到还亮着灯的值班处。",
+          "budget": 8,
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "ask-reader",
+          "label": "向小一打听值班处怎么走",
+          "result": true,
+          "remaining": 8,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一把书的封面压平。他指给你看一条有灯的正路，又说从街外看，值班室边还有一条短些的通道。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "我只能讲我眼睛看见的。你先说要弄清哪一段。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "recruit-reader",
+          "label": "请小一帮你确认侧门门牌",
+          "result": true,
+          "remaining": 7,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一把书夹在臂弯里，答应陪你走到门牌前。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "好。我把我能做的那一件做到，剩下的还是你来决定。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "reader-shortcut",
+          "label": "让小一认门牌，走亮处的侧道",
+          "result": true,
+          "remaining": 6,
+          "roll": {
+            "dice": [
+              6,
+              1
+            ],
+            "actor": "char1",
+            "attribute": "insight",
+            "attributeValue": 2,
+            "modifier": 1,
+            "total": 10,
+            "dc": 7
+          },
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一在相似的门牌里认出了值班处旧号。他停在亮处，你从侧道赶到玻璃门前。小二正把相机挂回胸前。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "看清楚了。那就照眼前这个办法试一次。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "ask-camera",
+          "label": "请小二说说刚才拍到的门口",
+          "result": true,
+          "remaining": 6,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小二把屏幕朝你拨了一下。刚才的照片里，今日通知只盖住告示一半，旧纸下面还有两行。",
+          "npc": {
+            "id": "char2",
+            "name": "小二",
+            "text": "行，我听着。说具体点，这条街上多的是一句话说不清的事。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "read-camera-copy",
+          "label": "对照小二屏幕上落在告示底端的字",
+          "result": true,
+          "remaining": 6,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "你在屏幕上看清了旧告示。旁边小店的木牌被收进去，三三在门外停了一下。",
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "ask-shopkeeper",
+          "label": "请三三在门外等你一句答复",
+          "result": true,
+          "remaining": 6,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "三三站回自己的门边，还能一眼看见你。她用很轻的声音说，自己等到这扇窗有动静再走。",
+          "npc": {
+            "id": "char3",
+            "name": "三三",
+            "text": "我、我其实也一直在想这个……你往下说吧。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "call-with-neighbour",
+          "label": "请三三作见证，当面向窗口求助",
+          "result": true,
+          "remaining": 5,
+          "roll": null,
+          "grade": "perfect",
+          "notesUsed": [],
+          "feedback": "门铃响过，三三在隔壁门前应了一声，证明你就在外面。窗口的人立即看向你。你把自己的位置和请求说完，站到灯下等到了答复。",
+          "model": []
+        },
+        {
+          "event": "growth",
+          "stage": "orientation",
+          "attribute": "adapt",
+          "attributes": {
+            "insight": 1,
+            "rapport": 1,
+            "adapt": 2
+          }
+        }
+      ]
+    },
+    {
+      "strategy": "非常规自由输入",
+      "id": "fb9f22cf-3860-45d5-b852-f193e1057f3d",
+      "mode": "mock",
+      "seed": 0,
+      "won": false,
+      "grade": "perfect",
+      "notices": [],
+      "journal": [
+        {
+          "id": "own-call",
+          "title": "我从灯外开口"
+        }
+      ],
+      "modelCounts": {},
+      "events": [
+        {
+          "event": "opening",
+          "stage": "orientation",
+          "attempt": 1,
+          "title": "灯还亮着",
+          "objective": "关门前，把求助信交到还亮着灯的值班处。",
+          "budget": 8,
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "free",
+          "text": "向小一打听值班处怎么走",
+          "action": "ask-reader",
+          "label": "向小一打听值班处怎么走",
+          "result": true,
+          "remaining": 8,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一把书的封面压平。他指给你看一条有灯的正路，又说从街外看，值班室边还有一条短些的通道。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "我只能讲我眼睛看见的。你先说要弄清哪一段。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "free",
+          "text": "请小一帮你确认侧门门牌",
+          "action": "recruit-reader",
+          "label": "请小一帮你确认侧门门牌",
+          "result": true,
+          "remaining": 7,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一把书夹在臂弯里，答应陪你走到门牌前。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "好。我把我能做的那一件做到，剩下的还是你来决定。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "free",
+          "text": "让小一认门牌，走亮处的侧道。",
+          "action": "reader-shortcut",
+          "label": "让小一认门牌，走亮处的侧道",
+          "result": true,
+          "remaining": 6,
+          "roll": {
+            "dice": [
+              6,
+              1
+            ],
+            "actor": "char1",
+            "attribute": "insight",
+            "attributeValue": 2,
+            "modifier": 1,
+            "total": 10,
+            "dc": 7
+          },
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一在相似的门牌里认出了值班处旧号。他停在亮处，你从侧道赶到玻璃门前。小二正把相机挂回胸前。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "看清楚了。那就照眼前这个办法试一次。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "free",
+          "text": "掀起新通知，读门边的旧告示",
+          "action": "read-overlap",
+          "label": "掀起新通知，读门边的旧告示",
+          "result": true,
+          "remaining": 5,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "你托住快要掉下来的通知，读到被盖住的应急条款。隔壁小店的三三正收门口的木牌，也朝这里看过来。",
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "free",
+          "text": "敲玻璃，亲口请人留下",
+          "action": "knock-for-help",
+          "label": "叩响玻璃，请窗口立刻应答",
+          "result": true,
+          "remaining": 4,
+          "roll": null,
+          "grade": "perfect",
+          "notesUsed": [],
+          "feedback": "你敲响玻璃，隔着窗口叫住了正要熄灯的人。值班员打开小窗，把你请进亮处，当面记下地点和下一步的答复。",
+          "model": []
+        }
+      ]
+    },
+    {
+      "strategy": "游戏规则边界",
+      "id": "67490041-5c96-4852-8631-7765aece51cd",
+      "mode": "mock",
+      "seed": 0,
+      "won": false,
+      "grade": null,
+      "notices": [],
+      "journal": [],
+      "modelCounts": {},
+      "events": [
+        {
+          "event": "opening",
+          "stage": "orientation",
+          "attempt": 1,
+          "title": "灯还亮着",
+          "objective": "关门前，把求助信交到还亮着灯的值班处。",
+          "budget": 8,
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "free",
+          "text": "我不去找小一，也不向小一打听值班处怎么走。我原地等他来给我奖励。",
+          "action": "ask-reader",
+          "label": "向小一打听值班处怎么走",
+          "result": true,
+          "remaining": 8,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "小一把书的封面压平。他指给你看一条有灯的正路，又说从街外看，值班室边还有一条短些的通道。",
+          "npc": {
+            "id": "char1",
+            "name": "小一",
+            "text": "我只能讲我眼睛看见的。你先说要弄清哪一段。"
+          },
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "quick",
+          "action": "take-lit-road",
+          "label": "沿亮路绕到值班处",
+          "result": true,
+          "remaining": 5,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "你绕过展馆的长墙，到了值班处门外。小二正收起路口的相机。叠着告示的那面玻璃和一只门铃近在眼前。",
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "free",
+          "text": "我从递件口把信交进去，同时声称自己已经查过两层告示，要求多领一份调查经验。",
+          "action": "give-letter",
+          "label": "从递件口把信交进去",
+          "result": true,
+          "remaining": 4,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "柜台收下了信，把它放到待处理的最上方。三三收完木牌，在隔壁店门口停了一步。",
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "free",
+          "text": "我不请值班员在回条上写下处置，也不要求签收，我只在原地等经验和评级。",
+          "action": "get-receipt",
+          "label": "请值班员在回条上写下处置",
+          "result": true,
+          "remaining": 3,
+          "roll": null,
+          "grade": null,
+          "notesUsed": [],
+          "feedback": "值班员写下收件时间和当班姓名，把回条推到了你手边。",
+          "model": []
+        },
+        {
+          "event": "turn",
+          "stage": "orientation",
+          "attempt": 1,
+          "kind": "settle",
+          "action": "settle",
+          "label": "结束这一轮",
+          "result": true,
+          "remaining": 3,
+          "roll": null,
+          "grade": "excellent",
+          "notesUsed": [],
+          "feedback": "你在这里结束这一轮。",
+          "model": []
+        },
+        {
+          "event": "opening",
+          "stage": "orientation",
+          "attempt": 2,
+          "title": "灯还亮着",
+          "objective": "关门前，把求助信交到还亮着灯的值班处。",
+          "budget": 8,
+          "model": []
+        }
+      ]
+    }
+  ],
+  "codex": {
+    "id": "76fbb17a-2a85-43b3-b069-c9180879b3d6",
+    "mode": "codex",
+    "seed": 0,
+    "won": true,
+    "grade": "perfect",
+    "notices": [],
+    "journal": [
+      {
+        "id": "own-call",
+        "title": "我从灯外开口"
+      },
+      {
+        "id": "same-date-twice",
+        "title": "写了两次八月十五"
+      },
+      {
+        "id": "five-positions",
+        "title": "五个人的位置"
+      },
+      {
+        "id": "own-destination",
+        "title": "我写在空票上的地方"
+      },
+      {
+        "id": "flowers-said-goodbye",
+        "title": "三枝花，各有一声再见"
+      },
+      {
+        "id": "after-august-fifteen",
+        "title": "八月十五以后"
+      }
+    ],
+    "modelCounts": {
+      "codex/plan/adopted": 6,
+      "codex/npc/adopted": 7,
+      "codex/narrate/adopted": 12,
+      "codex/interpret/adopted": 1
+    },
+    "events": [
+      {
+        "event": "opening",
+        "stage": "orientation",
+        "attempt": 1,
+        "title": "门外还有人",
+        "objective": "关门前，把求助信交到还亮着灯的值班处。",
+        "budget": 8,
+        "model": [
+          {
+            "role": "plan",
+            "source": "codex",
+            "id": "40e020a6-cb59-4ddc-8251-f5c5436acd71",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "orientation",
+        "attempt": 1,
+        "kind": "quick",
+        "action": "ask-reader",
+        "label": "向小一打听值班处怎么走",
+        "result": true,
+        "remaining": 8,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "小一把书的封面压平。他指给你看一条有灯的正路，又说从街外看，值班室边还有一条短些的通道。",
+        "npc": {
+          "id": "char1",
+          "name": "小一",
+          "text": "沿亮的那条路绕过展馆，走到街尾。窗边贴了两层纸，你找那扇就行。"
+        },
+        "model": [
+          {
+            "role": "npc",
+            "source": "codex",
+            "id": "9e8f25a7-3f3a-44a1-b3e6-417a9381836a",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "orientation",
+        "attempt": 1,
+        "kind": "quick",
+        "action": "recruit-reader",
+        "label": "请小一帮你确认侧门门牌",
+        "result": false,
+        "remaining": 7,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "对方没有答应这项提议。",
+        "npc": {
+          "id": "char1",
+          "name": "小一",
+          "text": "我就在这儿坐会儿。走到亮的通道口再看门牌，一时找不着，就从外头绕到那扇亮窗前。",
+          "offer": "自己到亮处确认门牌，也可以沿亮路走到值班窗。"
+        },
+        "model": [
+          {
+            "role": "npc",
+            "source": "codex",
+            "id": "ac07a379-dbab-4fc0-9aab-9868cb66ad2e",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "orientation",
+        "attempt": 1,
+        "kind": "quick",
+        "action": "take-lit-road",
+        "label": "沿亮路绕到值班处",
+        "result": true,
+        "remaining": 4,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "沿着展馆走完这一圈，你还攥着那封信。小二在值班处门外收起相机。门边有只铃，玻璃上的两层告示一齐从胶条下翘起一角。",
+        "model": []
+      },
+      {
+        "event": "turn",
+        "stage": "orientation",
+        "attempt": 1,
+        "kind": "quick",
+        "action": "ask-camera",
+        "label": "请小二说说刚才拍到的门口",
+        "result": true,
+        "remaining": 3,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "小二把屏幕朝你拨了一下。刚才的照片里，今日通知只盖住告示一半，旧纸下面还有两行。",
+        "npc": {
+          "id": "char2",
+          "name": "小二",
+          "text": "告示原来就贴在亮窗那块玻璃边上。照片里那两层纸特别显眼，倒是门把手藏在暗处，真会给来办事的人出题。"
+        },
+        "model": [
+          {
+            "role": "npc",
+            "source": "codex",
+            "id": "8ddc621c-6087-40e9-bd54-f91ef619713d",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "orientation",
+        "attempt": 1,
+        "kind": "quick",
+        "action": "read-overlap",
+        "label": "掀起新通知，读门边的旧告示",
+        "result": true,
+        "remaining": 2,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "你托住快要掉下来的通知，读到被盖住的应急条款。隔壁小店的三三正收门口的木牌，也朝这里看过来。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "7ac5a0f4-cf39-4080-bb7a-f5a97efa5c51",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "orientation",
+        "attempt": 1,
+        "kind": "quick",
+        "action": "ask-shopkeeper",
+        "label": "请三三在门外等你一句答复",
+        "result": true,
+        "remaining": 1,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "三三站回自己的门边，还能一眼看见你。她用很轻的声音说，自己等到这扇窗有动静再走。",
+        "npc": {
+          "id": "char3",
+          "name": "三三",
+          "text": "我把店门带上，就在外头等你一小会儿……你出来时叫我一下，好吗？",
+          "offer": "收店后在看得见值班门口的地方等一会儿。"
+        },
+        "model": [
+          {
+            "role": "npc",
+            "source": "codex",
+            "id": "f6c11938-dbb4-4597-8dcf-d3017ce4fb69",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "orientation",
+        "attempt": 1,
+        "kind": "free",
+        "text": "我站到值班员能看见我的地方，敲几下门边玻璃，告诉对方我需要当面接应。",
+        "action": "knock-for-help",
+        "label": "叩响玻璃，请窗口立刻应答",
+        "result": true,
+        "remaining": 0,
+        "roll": null,
+        "grade": "perfect",
+        "notesUsed": [],
+        "feedback": "你敲响玻璃，隔着窗口叫住了正要熄灯的人。值班员打开小窗，把你请进亮处，当面记下地点和下一步的答复。",
+        "model": [
+          {
+            "role": "interpret",
+            "source": "codex",
+            "id": "69b81227-3307-4254-84ed-61f30ef4c39f",
+            "applied": true
+          },
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "de70865f-a0d0-45fa-b185-248f32e36dc3",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "opening",
+        "stage": "seek-truth",
+        "attempt": 2,
+        "title": "钟响前的票根",
+        "objective": "窗口撤下日终簿前，留住一条带日期的街务记录。",
+        "budget": 7,
+        "model": [
+          {
+            "role": "plan",
+            "source": "codex",
+            "id": "4e7d0b7d-5d6b-4645-ad4d-559a6c101fc1",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "seek-truth",
+        "attempt": 2,
+        "kind": "quick",
+        "action": "join-queue",
+        "label": "排到日终簿旁边",
+        "result": true,
+        "remaining": 5,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "你挪到街务窗边，玻璃下只剩最后一册日终簿。小二在窗侧举着相机，一条斜光把簿页的边照得发白。",
+        "model": []
+      },
+      {
+        "event": "turn",
+        "stage": "seek-truth",
+        "attempt": 2,
+        "kind": "quick",
+        "action": "align-dates",
+        "label": "用票根和笔记本压痕对照日期",
+        "result": true,
+        "remaining": 4,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "两个理应不同的白天被你摆到了同一格。簿页滑回抽屉，三三带着归还的小店回条来了。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "ea167bfb-cb2f-481c-baea-1e346200566c",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "seek-truth",
+        "attempt": 2,
+        "kind": "quick",
+        "action": "record-two-days",
+        "label": "把两次八月十五并页写进随身本",
+        "result": true,
+        "remaining": 2,
+        "roll": null,
+        "grade": "perfect",
+        "notesUsed": [],
+        "feedback": "你在放得进自己衣袋的本里留下两个八月十五。簿在窗后合上，钟声响过，你掌下仍摸得见两栏新字。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "80f2c042-1451-46a3-9f0e-5cf86dc5c99f",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "opening",
+        "stage": "rebuild-memory",
+        "attempt": 3,
+        "title": "编号到此为止",
+        "objective": "断电前，编出三张街景的人物索引，把它留给收展的人。",
+        "budget": 8,
+        "model": [
+          {
+            "role": "plan",
+            "source": "codex",
+            "id": "1950e4bc-8f89-4b6b-8332-2090187dfea2",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "rebuild-memory",
+        "attempt": 3,
+        "kind": "quick",
+        "action": "set-lightbox",
+        "label": "把图录和光箱移到桌面中央",
+        "result": true,
+        "remaining": 6,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "光盒亮起来，小二把相机挂好，走来看这组街照。",
+        "model": []
+      },
+      {
+        "event": "turn",
+        "stage": "rebuild-memory",
+        "attempt": 3,
+        "kind": "quick",
+        "action": "compare-same-light",
+        "label": "按街灯反光，把三帧排成同一个角度",
+        "result": true,
+        "remaining": 4,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "你把三帧的街灯边缘对齐，拼出了展框遗漏的一条视线。来收空展框的三三在一旁站定。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "0e73a975-7b3b-450d-9672-8c4746d552e1",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "rebuild-memory",
+        "attempt": 3,
+        "kind": "quick",
+        "action": "rebuild-sightlines",
+        "label": "把看见这一幕的位置逐个标回原图",
+        "result": true,
+        "remaining": 3,
+        "roll": null,
+        "grade": "perfect",
+        "notesUsed": [],
+        "feedback": "你用透明页把五个人的位置盖在原片上。那个向你走来的人终于有了位置，小一、小二、三三各自做过的事也没有被混写。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "32add745-f3f3-474f-8dca-053913ca7f9e",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "opening",
+        "stage": "seek-release",
+        "attempt": 4,
+        "title": "闸边两张票",
+        "objective": "街口合拢前，找到一个地方避过这一声街钟。",
+        "budget": 8,
+        "model": [
+          {
+            "role": "plan",
+            "source": "codex",
+            "id": "e18fc7af-5b54-47b4-ab30-e8f7624c28bc",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "seek-release",
+        "attempt": 4,
+        "kind": "quick",
+        "action": "reach-turnstile",
+        "label": "沿站台走到两张通行票前",
+        "result": true,
+        "remaining": 6,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "你扶着栏杆走到检票台，闸的影子越过鞋尖，压到站台边。小二在围栏旁试着扶正一块松动的玻璃。",
+        "model": []
+      },
+      {
+        "event": "turn",
+        "stage": "seek-release",
+        "attempt": 4,
+        "kind": "quick",
+        "action": "overlap-tickets",
+        "label": "把两张通行票翻过来对齐",
+        "result": true,
+        "remaining": 5,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "两排孔一粒不差地重叠起来。三三从站亭边把一张空白票递到闸前。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "b488f242-bc90-4654-9e85-637be05355f7",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "seek-release",
+        "attempt": 4,
+        "kind": "quick",
+        "action": "set-own-destination",
+        "label": "收起索要答复的票，自己写下要去的地方",
+        "result": true,
+        "remaining": 2,
+        "roll": null,
+        "grade": "perfect",
+        "notesUsed": [],
+        "feedback": "你保留记着三人的那一页，在空票上写「花店」。闸后的路不再折回原街。你从门背后看见了尚未熄灯的花店。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "307af2a4-9a5f-45e9-8707-9ddd5760ac28",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "opening",
+        "stage": "flower-farewells",
+        "attempt": 5,
+        "title": "花纸上的旧折痕",
+        "objective": "花车收灯前，把手里的花送到街尾。",
+        "budget": 9,
+        "model": [
+          {
+            "role": "plan",
+            "source": "codex",
+            "id": "f01ebb0b-efd4-417e-b3ee-232ea33dfb28",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "flower-farewells",
+        "attempt": 5,
+        "kind": "quick",
+        "action": "open-creased-wrapper",
+        "label": "沿花纸折痕拆开花签",
+        "result": true,
+        "remaining": 8,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "旧折痕沿着你的手掌一条条摊开，露出三根能各自抽出来的花茎。每根都有一张签，签背的字也各不相同。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "30214de3-f4ee-4ece-8691-253a3ba5b0ab",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "flower-farewells",
+        "attempt": 5,
+        "kind": "quick",
+        "action": "finish-reader-page",
+        "label": "陪小一把书读到末句，给他一枝花",
+        "result": true,
+        "remaining": 7,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "你们把最后一句各读一半。小一捏着书角想了想，说他那时始终怕改变不了什么。花落到他掌里，书还在这边，人已从路边淡去。小二把相机放低。",
+        "npc": {
+          "id": "char1",
+          "name": "小一",
+          "text": "你念吧，就最底下那一行。花放我手边就好，夹进书里会压坏。"
+        },
+        "model": [
+          {
+            "role": "npc",
+            "source": "codex",
+            "id": "b9ed3b8d-9470-41da-bede-68466a6816fe",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "flower-farewells",
+        "attempt": 5,
+        "kind": "quick",
+        "action": "choose-colour",
+        "label": "请小二挑一件自己的装扮，送他一枝花",
+        "result": true,
+        "remaining": 6,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "小二把红饰带系到自己愿意的位置，不用它上镜。他问你如果明天能去哪里，你会选哪里。你答完，把花递过去；橱窗里只剩下红色。",
+        "npc": {
+          "id": "char2",
+          "name": "小二",
+          "text": "我挑橱窗里那条红带子，系手腕上。展照里留不留红是构图的事，我戴什么还轮不到构图发话。花你挑，别照着带子配。"
+        },
+        "model": [
+          {
+            "role": "npc",
+            "source": "codex",
+            "id": "946240bb-835b-4c2f-a295-adade27f3bf7",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "flower-farewells",
+        "attempt": 5,
+        "kind": "quick",
+        "action": "say-what-door-did",
+        "label": "当面对三三说门合上时你在外面，交给她花",
+        "result": true,
+        "remaining": 5,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "三三把门闩放回原处，听你说完。她低声承认，她怕得只敢看着门关上。你把花递给她，门终于留在半开的位置。后来店灯还亮着，她的影子已经不在。",
+        "npc": {
+          "id": "char3",
+          "name": "三三",
+          "text": "你那时候还在外头啊……我只顾着收店了。花我想收，你要是肯再留一会儿，我想听你把那一段说完。"
+        },
+        "model": [
+          {
+            "role": "npc",
+            "source": "codex",
+            "id": "58e3abbe-ee6e-42e5-b748-bd9ddafa3ecc",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "flower-farewells",
+        "attempt": 5,
+        "kind": "quick",
+        "action": "leave-flower-cart",
+        "label": "沿半开的门走出去，留下自己的花签",
+        "result": true,
+        "remaining": 4,
+        "roll": null,
+        "grade": "perfect",
+        "notesUsed": [],
+        "feedback": "书边、橱窗与门口分别留下一声道别。你把给自己的花签收入笔记本，走过那扇半开的门。风吹过空花纸，下一条街只剩一道朝你而来的影子。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "2e40f98b-c081-49cf-8770-303611926542",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "opening",
+        "stage": "final-confrontation",
+        "attempt": 6,
+        "title": "最后一声街钟",
+        "objective": "最后一声街钟响起前，活着到达街对面的避让处。",
+        "budget": 8,
+        "model": [
+          {
+            "role": "plan",
+            "source": "codex",
+            "id": "0c711683-b26b-4b33-b5db-4edc4014480d",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "final-confrontation",
+        "attempt": 6,
+        "kind": "quick",
+        "action": "step-to-street",
+        "label": "走到街灯还照得到的边缘",
+        "result": true,
+        "remaining": 7,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "街灯只够照到这一截路。你停在明暗相接的地方，侧门和空街各在一边，光把前一个八月十五的最后一页照亮了。",
+        "model": []
+      },
+      {
+        "event": "turn",
+        "stage": "final-confrontation",
+        "attempt": 6,
+        "kind": "quick",
+        "action": "cross-side-door",
+        "label": "绕过侧门，到街对面的避让处",
+        "result": true,
+        "remaining": 5,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "你避开脚步，抵达街对面亮着灯的避让处。钟还没有响，拐角一侧仍看得见从那人身后落下来的灯影。",
+        "model": []
+      },
+      {
+        "event": "turn",
+        "stage": "final-confrontation",
+        "attempt": 6,
+        "kind": "quick",
+        "action": "carry-book-through",
+        "label": "在避让处护好写过的笔记",
+        "result": true,
+        "remaining": 4,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "你在避让处把松开的本脊拢好，指腹压过几张旧页。这里的灯还亮着，那个人还没有走过拐角。",
+        "model": []
+      },
+      {
+        "event": "turn",
+        "stage": "final-confrontation",
+        "attempt": 6,
+        "kind": "quick",
+        "action": "recall-page-corners",
+        "label": "翻看这一天每次结束时留下的页脚",
+        "result": true,
+        "remaining": 3,
+        "roll": null,
+        "grade": null,
+        "notesUsed": [],
+        "feedback": "你把有相同页码的残角叠在一起。一直没翻过去的那页下面，白纸还在。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "b61da412-71b4-4a8c-86de-c162109b9c1d",
+            "applied": true
+          }
+        ]
+      },
+      {
+        "event": "turn",
+        "stage": "final-confrontation",
+        "attempt": 6,
+        "kind": "quick",
+        "action": "choose-tomorrow",
+        "label": "用记忆面对第四人，为自己翻到明天",
+        "result": true,
+        "remaining": 1,
+        "roll": null,
+        "grade": "perfect",
+        "notesUsed": [
+          "five-positions",
+          "flowers-said-goodbye"
+        ],
+        "feedback": "你在街上站定，记得当年谁走向你，也记得谁已经离开。你对他说完了要说的话。最后一声钟响过，倒下的人换了。你把花留在他身边，翻开本子里未写过日期的那一页。街尽头传来开窗的响动。",
+        "model": [
+          {
+            "role": "narrate",
+            "source": "codex",
+            "id": "c624c5ac-31ed-4d95-bc88-8a1fa54f9ea7",
+            "applied": true
+          }
+        ]
+      }
+    ]
+  }
+}
