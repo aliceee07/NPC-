@@ -164,8 +164,6 @@
             requestedCharId
           ) || "";
       }
-      const investigationBlock = window.Investigation?.formatDialogueBlock(loopIdxForInfo, requestedCharId);
-      if (investigationBlock) masteredInfoBlock = [masteredInfoBlock, investigationBlock].filter(Boolean).join("\n\n");
     } catch (_) {
       masteredInfoBlock = "";
     }

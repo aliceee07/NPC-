@@ -121,17 +121,6 @@
     return seenBefore;
   }
 
-  function formatDialogueBlock(loopIndex, charId) {
-    const definition = getCase(loopIndex)?.definition;
-    if (!definition || !witnessIds.includes(charId)) return '';
-    const own = definition.witnesses[charId];
-    return [
-      '【本周目的调查证词】',
-      '玩家问及相关经历时，只用你自己的见闻回答。其他人的经历需要玩家再去核对，地点的调查结果由玩家自己确认。',
-      own.reply,
-    ].join('\n');
-  }
-
   window.Investigation = {
     names,
     getCase,
@@ -147,6 +136,5 @@
     },
     noteEnding,
     checkpoint,
-    formatDialogueBlock,
   };
 })();

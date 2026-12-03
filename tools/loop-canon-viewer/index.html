@@ -92,6 +92,7 @@
 
   <script src="../../characters.js"></script>
   <script src="../../stage-catalog.js"></script>
+  <script src="../../investigation-catalog.js"></script>
   <script src="../../npc-loop-memory.js"></script>
   <script src="../../player-mastered-info.js"></script>
   <script src="../../notebook-config.js"></script>
@@ -219,13 +220,7 @@
 
       function masteredBlock(loop, charId) {
         if (!window.PlayerMasteredInfo) return "（未加载）";
-        var sec = window.PlayerMasteredInfo.getSectionsFor(loop, charId);
-        var parts = [];
-        if (sec.publicStreet) parts.push("【轨1·共同街景】\n" + sec.publicStreet);
-        if (sec.selfBeforeMeet) parts.push("【轨2·遇见她之前】\n" + sec.selfBeforeMeet);
-        if (sec.reincarnation) parts.push("【轨2·轮回模糊 6–8】\n" + sec.reincarnation);
-        if (sec.realityGuilt) parts.push("【轨2·现实与愧疚 9–10】\n" + sec.realityGuilt);
-        return parts.join("\n\n") || "（无）";
+        return window.PlayerMasteredInfo.formatDialogueBlock(loop, charId) || "（无）";
       }
 
       function memoryBlock(loop, charId) {

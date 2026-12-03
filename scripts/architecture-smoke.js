@@ -16,6 +16,7 @@
   const ORDER_CONSTRAINTS = [
     ["characters.js", "dialogue/core.js"],
     ["stage-catalog.js", "investigation-catalog.js"],
+    ["investigation-catalog.js", "player-mastered-info.js"],
     ["investigation-catalog.js", "investigation.js"],
     ["investigation.js", "investigation-ui.js"],
     ["investigation-ui.js", "dialogue/render.js"],

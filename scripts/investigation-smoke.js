@@ -30,7 +30,7 @@
   };
   const context = vm.createContext({ window, console });
   for (const name of [
-    'stage-catalog.js', 'investigation-catalog.js', 'investigation.js',
+    'stage-catalog.js', 'investigation-catalog.js', 'investigation.js', 'player-mastered-info.js',
     'condition-evaluator.js', 'loop-unlock-catalog.js', 'loop-branch-router.js', 'loop-unlock-gate.js', 'log-restore.js',
   ]) {
     vm.runInContext(fs.readFileSync(path.join(root, name), 'utf8'), context, { filename: name });
@@ -39,6 +39,20 @@
   const investigation = window.Investigation;
   const gate = window.LoopUnlockGate;
   const witnesses = ['char1', 'char2', 'char3'];
+
+  function checkDialogueContext(definition) {
+    for (const id of witnesses) {
+      const own = definition.witnesses[id];
+      const prompt = window.PlayerMasteredInfo.formatDialogueBlock(loopIndex, id);
+      assert(own.experience && prompt.includes(own.experience));
+      for (const [witnessId, witness] of Object.entries(definition.witnesses)) {
+        assert(!prompt.includes(witness.question) && !prompt.includes(witness.reply));
+        if (id !== witnessId) assert(!prompt.includes(witness.experience));
+      }
+      assert(!prompt.includes(definition.conclusion));
+      assert(definition.place.steps.every(({ finding }) => !prompt.includes(finding)));
+    }
+  }
 
   function finishCase() {
     const stage = investigation.getCase();
@@ -59,6 +73,7 @@
     const destinations = [2, 3, 4, 5, 6, 8, 9, 9, 10, 10];
     for (loopIndex = 1; loopIndex <= 10; loopIndex++) {
       assert.equal(investigation.getCase().complete, false);
+      checkDialogueContext(investigation.getCase().definition);
       finishCase();
       assert.equal(gate.resolveNextLoopIndex(loopIndex), destinations[loopIndex - 1]);
     }
@@ -66,6 +81,7 @@
     investigation.arrive();
     assert.equal(flowers, 3);
     console.log('[PASS] Ten cases have reachable evidence and can advance with zero scored dialogue');
+    console.log('[PASS] Dialogue receives only the active character’s experience, without scripted testimony or investigation results');
 
     loopIndex = 6;
     lost = 1;

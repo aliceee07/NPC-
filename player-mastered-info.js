@@ -4,8 +4,8 @@
   /* ═══════════════════════════════════════════════════════════
      NPC MASTERED INFO  —  NPC「掌握的信息」（window.PlayerMasteredInfo 保留名）
      轨 1 PUBLIC_STREET：1–10 三人共用街景
-     轨 2 按 charId：SELF_BEFORE_MEET(1–10) / REINCARNATION_VAGUE(6–8) / REALITY_GUILT(9–10)
-     依赖：无
+     轨 2 按 charId：当天行程、当前周目的亲历、轮回记忆、现实与愧疚
+     当前亲历来自 StageCatalog 与 InvestigationCatalog
      被消费：dialogue/flow.js、tools/loop-canon-viewer
   ═══════════════════════════════════════════════════════════ */
 
@@ -49,14 +49,12 @@
   };
 
   var BLOCK_HEADER =
-    '【你此刻掌握的信息】\n' +
-    '以下是你已经理清的事实与感受。不要主动提起或罗列；若眼前陌生人在对话中提到相关内容，再自然作答。' +
-    '9–10 周目可流露愧疚，但不要像宣读判词。';
+    '【你此刻的生活与见闻】\n' +
+    '先回应对方说出来的话。打招呼或只问这里是哪儿时，从眼前的街景简短回答。去处不清楚，可以问一句要去哪，别替对方设定目的。\n' +
+    '下面是你自己的经历。聊到你正在做的事，或两人说到了同一件眼前的东西，可以顺势提起相关的一点，说到够对方接话就好。说起发生过的事，只讲自己见过、听过、做过的部分，拿不准的就保留。';
 
-  var REVEALED_BLOCK_HEADER =
-    '【你此刻掌握的信息】\n' +
-    '从第 9 周目起，轮回记忆已解放：你可以主动流露“这一天反复发生过、她回来过很多次、你记得她”的事实。' +
-    '不要像宣读设定或判词；把它当作你终于说得出口的记忆、愧疚与关心。';
+  var REVEALED_MEMORY_GUIDANCE =
+    '你现在认得这个多次见过的人，可以自然流露熟悉、愧疚与关心。顺着此刻的谈话说你终于说得出口的那一点。';
 
   function normalizeLoopIndex(loopIndex) {
     var idx = Math.floor(Number(loopIndex));
@@ -72,9 +70,12 @@
   function getSectionsFor(loopIndex, charId) {
     var idx = normalizeLoopIndex(loopIndex);
     var cid = normalizeCharId(charId);
+    var stageId = window.StageCatalog?.fromLoopIndex(idx);
+    var witness = window.InvestigationCatalog?.get(stageId)?.witnesses[cid];
     var sections = {
       publicStreet: PUBLIC_STREET,
       selfBeforeMeet: SELF_BEFORE_MEET[cid] || '',
+      experience: witness?.experience || '',
       reincarnation: '',
       realityGuilt: '',
     };
@@ -94,7 +95,10 @@
       lines.push('【共同街景】' + sections.publicStreet);
     }
     if (sections.selfBeforeMeet) {
-      lines.push('【你今日的行程（遇见她之前）】' + sections.selfBeforeMeet);
+      lines.push('【你今天做过的事】' + sections.selfBeforeMeet);
+    }
+    if (sections.experience) {
+      lines.push('【你当下留意的事】' + sections.experience);
     }
     if (sections.reincarnation) {
       lines.push('【关于轮回的模糊认知】' + sections.reincarnation);
@@ -113,12 +117,8 @@
     var idx = normalizeLoopIndex(loopIndex);
     var lines = getUnlockedLines(loopIndex, charId);
     if (!lines.length) return '';
-    var body = lines
-      .map(function (line, i) {
-        return i + 1 + '. ' + line;
-      })
-      .join('\n');
-    return (idx >= 9 ? REVEALED_BLOCK_HEADER : BLOCK_HEADER) + '\n' + body;
+    return [BLOCK_HEADER, idx >= 9 ? REVEALED_MEMORY_GUIDANCE : '', ...lines]
+      .filter(Boolean).join('\n');
   }
 
   window.PlayerMasteredInfo = {
