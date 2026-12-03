@@ -188,6 +188,8 @@ function npcReply(action, reply) {
   if (!action.npc || !reply || typeof reply.accepted !== "boolean") return null;
   const text = typeof reply.text === "string" ? reply.text.slice(0, 1200) : "";
   const result = { accepted: reply.accepted, text };
+  if (typeof reply.answers === "boolean") result.answers = reply.answers;
+  if (typeof reply.helps === "boolean") result.helps = reply.helps;
   if (typeof reply.offer === "string" && reply.offer.trim()) result.offer = reply.offer.slice(0, 280);
   return result;
 }
@@ -484,6 +486,8 @@ export function validateStory(story, stage) {
       && (entry.leavesWhen === undefined || isCondition(entry.leavesWhen, true))
       && (index === 0 || !matchesCondition([], entry.requires))),
   "三位路人必须按原顺序解锁，并为后两位设置事件条件。");
+  assertStory(story.appearances.every(entry => entry.observation === undefined || isText(entry.observation, 400)),
+    "路人的所见必须是 400 字以内的本人场景描述。");
   assertStory(Array.isArray(story.actions) && story.actions.length >= 3 && story.actions.length <= 24, "故事行动数量超出范围。");
 
   const seen = new Set();

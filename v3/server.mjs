@@ -52,11 +52,11 @@ async function readBody(request, maximum = 32 * 1024) {
 }
 
 function prepareAction(body) {
-  const { requestId, rev, kind, actionId, text, attribute, memoryIds } = body;
+  const { requestId, rev, kind, actionId, text, attribute, memoryIds, npcId } = body;
   if (typeof requestId !== 'string' || !REQUEST_ID.test(requestId) || !Number.isInteger(rev) || rev < 0) {
     throw new GameError('ACTION_HEADER', '缺少有效的行动编号或存档版本。');
   }
-  return { requestId, rev, kind, actionId, text, attribute, memoryIds };
+  return { requestId, rev, kind, actionId, text, attribute, memoryIds, npcId };
 }
 
 function sessionQueue() {

@@ -101,13 +101,15 @@ async function askModel(provider, session, role, input, normalizeResult, fallbac
     turn: session.loop?.turn ?? 0,
     input,
   });
+  const origin = { role, source: answer.source, id: answer.id };
+  if (role === 'npc') origin.characterId = input.role.id;
   try {
     if (answer.error) throw new Error(answer.error);
     const result = normalizeResult(answer.result);
-    trace.push({ role, source: answer.source, id: answer.id, applied: true });
+    trace.push({ ...origin, applied: true });
     return result;
   } catch (error) {
-    trace.push({ role, source: answer.source, id: answer.id, applied: false, reason: String(error.message).slice(0, 250) });
+    trace.push({ ...origin, applied: false, reason: String(error.message).slice(0, 250) });
     if (role === 'plan') incidentNotice(session, '本轮已启用验算过的本地谜题。');
     else incidentNotice(session, '一次模型回复未能采用，该回合使用本地回应。');
     return fallback();
@@ -115,10 +117,48 @@ async function askModel(provider, session, role, input, normalizeResult, fallbac
 }
 
 function shortDecision(result) {
-  if (typeof result?.accepted !== 'boolean') throw new Error('缺少角色的明确表态');
-  const decision = { accepted: result.accepted, text: shortText(result.text, 360) };
+  const legacy = result?.answers === undefined && result?.helps === undefined && typeof result?.accepted === 'boolean';
+  const answers = legacy ? result.accepted : result?.answers;
+  const helps = legacy ? result.accepted : result?.helps;
+  if (typeof answers !== 'boolean' || typeof helps !== 'boolean') throw new Error('缺少角色关于答复和帮忙的明确决定');
+  const text = !answers && typeof result.text === 'string' && !result.text.trim()
+    ? ''
+    : shortText(result.text, 360);
+  const decision = { answers, helps, text };
   if (result.offer) decision.offer = shortText(result.offer, 140);
   return decision;
+}
+
+function playerWords(value) {
+  const words = typeof value === 'string' ? value.trim() : '';
+  if (!words || words.length > 500) throw new GameError('ACTION_TEXT', '请输入一个 500 字以内的行动或对白。');
+  return words;
+}
+
+function addressedDialogue(text) {
+  const speech = text.match(/^(?:我\s*)?(?:对|跟|和|向)\s*(\S{2})\s*说(?:道)?\s*[，,：:]?\s*(.+)$/su)
+    ?? text.match(/^(\S{2})\s*[，,：:]\s*(.+)$/su);
+  const greeting = text.match(/^(?:我\s*)?(?:对|跟|和|向)\s*(\S{2})\s*打(?:个)?招呼[。！!]?$/u);
+  const name = speech?.[1] ?? greeting?.[1];
+  const npc = Object.values(CHARACTERS).find(character => character.name === name);
+  return npc ? { npcId: npc.id, words: speech?.[2].trim() || '你好。' } : null;
+}
+
+function conversationReply(npc) {
+  const greetings = {
+    char1: '嗯，你好。我正等这边的人走过去。',
+    char2: '你好。刚才的光真难抓住，转眼就没了。',
+    char3: '你好呀……我刚刚在走神，你慢慢说。',
+  };
+  return { answers: true, helps: false, text: greetings[npc] };
+}
+
+function visibleReply(npcId, decision) {
+  const { id, name } = CHARACTERS[npcId];
+  return {
+    id, name, text: decision.text || name + '没有开口。',
+    offer: decision.offer, answers: decision.answers, helps: decision.helps,
+  };
 }
 
 function localDecision(session, action) {
@@ -308,14 +348,45 @@ export function createGame(provider) {
     return session;
   }
 
-  async function interpret(session, input, actions, trace) {
+  async function askNpc(session, npcId, encounter, fallback, trace) {
+    const role = CHARACTERS[npcId];
+    const scene = session.story.appearances.find(entry => entry.npc === npcId);
+    const recent = session.events.filter(event => event.npc?.id === npcId).slice(-6)
+      .map(event => ({ player: event.encounter, reply: event.npc.text }));
+    return askModel(provider, session, 'npc', {
+      role,
+      familiarity: session.profile.npcs[npcId].familiarity,
+      observation: scene?.observation,
+      encounter,
+      recent,
+    }, shortDecision, () => shortDecision(fallback()), trace);
+  }
+
+  async function talkToNpc(session, input, { npcId, words }, trace) {
+    if (typeof npcId !== 'string' || !Object.hasOwn(CHARACTERS, npcId)) {
+      throw new GameError('TALK_TARGET', '先选一个你要说话的人。');
+    }
+    if (!presentNpcs(session.story, session.loop).includes(npcId)) {
+      throw new GameError('NPC_NOT_PRESENT', '这个人现在不在你面前。', 409);
+    }
+    const encounter = { words };
+    const reply = await askNpc(session, npcId, encounter, () => conversationReply(npcId), trace);
+    const npc = visibleReply(npcId, reply);
+    const entry = { type: 'dialogue', action: '你对' + npc.name + '说', text: words, encounter, npc };
+    session.events.push(entry);
+    session.audit.push({
+      type: 'dialogue', raw: input, npcId, stageId: session.loop.stageId, attempt: session.loop.attempt,
+      presentation: entry, model: trace,
+    });
+    return session;
+  }
+
+  async function interpret(session, input, actions, trace, text) {
     if (input.kind === 'settle') return 'settle';
     if (input.kind === 'quick') {
       if (input.actionId === 'wait' || actions.some(action => action.id === input.actionId)) return input.actionId;
       throw new GameError('ACTION_UNAVAILABLE', '这个动作在当前局势下不可用。', 409);
     }
-    const text = typeof input.text === 'string' ? input.text.trim() : '';
-    if (!text || text.length > 500) throw new GameError('ACTION_TEXT', '请输入一个 500 字以内的行动或对白。');
     const local = localIntent(text, actions);
     if (local === 'wait') return local;
     return askModel(
@@ -347,14 +418,18 @@ export function createGame(provider) {
       session.audit.push({ type: 'growth', raw: input, stageId: stage.id, attributes: session.profile.attributes });
       return session;
     }
-    if (!['quick', 'free', 'settle'].includes(input.kind)) {
+    if (!['quick', 'free', 'settle', 'talk'].includes(input.kind)) {
       throw new GameError('ACTION_KIND', '未知的操作类型。');
     }
     if (session.loop.grade) throw new GameError('LOOP_SETTLED', '本轮已经结算。', 409);
+    const trace = [];
+    const words = ['free', 'talk'].includes(input.kind) ? playerWords(input.text) : undefined;
+    const dialogue = input.kind === 'talk' ? { npcId: input.npcId, words } : words && addressedDialogue(words);
+    if (dialogue) return talkToNpc(session, input, dialogue, trace);
+
     const memoryIds = notebookSelection(input);
     const actions = availableActions(session.story, session.loop);
-    const trace = [];
-    const actionId = await interpret(session, input, actions, trace);
+    const actionId = await interpret(session, input, actions, trace, words);
     if (!actionId) {
       throw new GameError('ACTION_UNCLEAR', '这里暂时找不到你说的做法。试着说清要对谁或什么做哪一件事。', 422);
     }
@@ -363,21 +438,15 @@ export function createGame(provider) {
         action.memory.some(id => !memoryIds.includes(id) || !session.profile.memory.some(note => note.id === id)))) {
       throw new GameError('MEMORY_REQUIRED', '这一步需要笔记里的相关记忆。选择你要引用的记忆再试。', 409);
     }
-    let npcDecision;
+    let encounter;
+    let consent;
     if (action?.npc) {
-      const npc = CHARACTERS[action.npc];
-      const recent = session.events.filter(event => event.npc?.id === npc.id)
-        .slice(-3).map(event => ({ action: event.action, reply: event.npc.text }));
-      npcDecision = await askModel(provider, session, 'npc', {
-        role: { id: npc.id, name: npc.name, persona: npc.persona },
-        familiarity: session.profile.npcs[npc.id].familiarity,
-        scene: { title: session.story.title, premise: session.story.premise, objective: session.story.objective },
-        proposal: { kind: action.interaction, label: action.label, hint: action.hint, playerWords: input.kind === 'free' ? input.text : undefined },
-        recent,
-      }, shortDecision, () => localDecision(session, action), trace);
+      encounter = words ? { words } : { action: action.label };
+      const decision = await askNpc(session, action.npc, encounter, () => localDecision(session, action), trace);
+      consent = { ...decision, accepted: decision.helps };
     }
     const factBefore = factFor(session.story, session.loop);
-    const result = resolveTurn(session.profile, stage, session.story, session.loop, { actionId, memoryIds }, npcDecision);
+    const result = resolveTurn(session.profile, stage, session.story, session.loop, { actionId, memoryIds }, consent);
     session.profile = result.profile;
     session.loop = result.loop;
     const event = result.event;
@@ -389,9 +458,9 @@ export function createGame(provider) {
       text: event.feedback,
       resolution: { success: event.success, roll: event.roll },
     };
-    if (event.npcDecision && action?.npc) {
-      const npc = CHARACTERS[action.npc];
-      entry.npc = { id: npc.id, name: npc.name, text: event.npcDecision.text, offer: event.npcDecision.offer };
+    if (event.npcDecision) {
+      entry.encounter = encounter;
+      entry.npc = visibleReply(action.npc, event.npcDecision);
     }
     if (event.roll || event.grade || (found && !factBefore)) {
       const narration = await askModel(provider, session, 'narrate', {

@@ -262,6 +262,88 @@ test('file relay validates generated plans and permits an NPC to decline a spoke
   assert.ok(read.fact);
 });
 
+test('ordinary dialogue calls exactly one present persona and preserves action state', async t => {
+  const game = await service(t, { enableRelay: true, relayTimeoutMs: 6_000 });
+  const seen = new Set();
+  const started = game.start('codex');
+  await answerRelay(game.dataDir, 'plan', job => job.input.referenceStory, seen);
+  let view = await started;
+
+  const absent = await game.action(view, game.input(view, 'talk', { npcId: 'char2', text: '你好' }));
+  assert.equal(absent.body.error.code, 'NPC_NOT_PRESENT');
+
+  const send = async (kind, fields, npcId, response) => {
+    const pending = game.act(view, kind, fields);
+    const job = await answerRelay(game.dataDir, 'npc', () => response, seen);
+    assert.equal(job.characterId, npcId);
+    assert.equal(job.input.role.id, npcId);
+    assert.ok(job.input.observation);
+    assert.deepEqual(Object.keys(job.input).sort(), ['encounter', 'familiarity', 'observation', 'recent', 'role']);
+    for (const other of ['小一', '小二', '三三'].filter(name => name !== job.input.role.name)) {
+      assert.ok(!JSON.stringify(job.input.recent).includes(other));
+    }
+    assert.ok(!JSON.stringify(job.input).includes(STAGES[0].fixture.objective));
+    assert.ok(!JSON.stringify(job.input).includes(STAGES[0].fixture.fact.text));
+    view = await pending;
+    assert.equal(view.events.at(-1).npc.id, npcId);
+    return job;
+  };
+
+  const first = await send('free', { text: '和小一说你好' }, 'char1', {
+    answers: false, helps: false, text: '',
+  });
+  assert.equal(first.input.encounter.words, '你好');
+  assert.deepEqual(first.input.recent, []);
+  assert.equal(view.events.at(-1).type, 'dialogue');
+  assert.equal(view.events.at(-1).npc.text, '小一没有开口。');
+  assert.equal(view.remaining, view.story.budget);
+  assert.equal(view.people[0].familiarity, 0);
+  assert.ok(!view.choices.some(choice => choice.id === 'recruit-reader'));
+
+  view = await quick(game, view, 'take-lit-road');
+  const second = await send('talk', { npcId: 'char2', text: '你也在躲雨吗？' }, 'char2', {
+    answers: true, helps: false, text: '我在等光再暗一点。',
+  });
+  assert.deepEqual(second.input.recent, []);
+  assert.equal(view.events.at(-1).npc.answers, true);
+  assert.equal(view.events.at(-1).npc.helps, false);
+
+  view = await quick(game, view, 'give-letter');
+  const remaining = view.remaining;
+  const third = await send('talk', { npcId: 'char3', text: '你冷吗？' }, 'char3', {
+    answers: false, helps: true, text: '', offer: '愿意帮你把快滑下来的包扶一下。',
+  });
+  assert.deepEqual(third.input.recent, []);
+  assert.notEqual(first.input.role.persona, second.input.role.persona);
+  assert.notEqual(second.input.role.persona, third.input.role.persona);
+
+  const again = await send('talk', { npcId: 'char1', text: '那我在这儿歇一会儿。' }, 'char1', {
+    answers: true, helps: false, text: '嗯，你坐。',
+  });
+  assert.deepEqual(again.input.recent, [{ player: { words: '你好' }, reply: '小一没有开口。' }]);
+  assert.equal(view.remaining, remaining);
+  assert.equal(view.fact, null);
+  assert.ok(view.people.every(person => !person.ally));
+  assert.deepEqual(view.journal, []);
+  assert.equal(view.objectiveMet, true);
+
+  await send('quick', { actionId: 'ask-shopkeeper' }, 'char3', {
+    answers: true, helps: false, text: '我听到了，但我现在要关门了。',
+  });
+  assert.equal(view.events.at(-1).resolution.success, false);
+  await send('quick', { actionId: 'ask-shopkeeper' }, 'char3', {
+    answers: false, helps: true, text: '',
+  });
+  assert.equal(view.events.at(-1).resolution.success, true);
+  assert.equal(view.events.at(-1).npc.text, '三三没有开口。');
+
+  const state = JSON.parse(await readFile(join(game.dataDir, 'sessions', view.id + '.json'), 'utf8'));
+  assert.equal(state.loop.turn, 4);
+  assert.deepEqual(state.audit.filter(entry => entry.type === 'dialogue')
+    .map(entry => entry.model[0].characterId), ['char1', 'char2', 'char3', 'char1']);
+  assert.ok(state.loop.flags.includes('shop-keeps-watch'));
+});
+
 test('a generated story must offer all three NPC encounters before settling', () => {
   const story = structuredClone(STAGES[0].fixture);
   story.appearances[1].requires = { all: ['direct-help'] };

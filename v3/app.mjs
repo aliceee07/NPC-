@@ -17,7 +17,7 @@ const ui = Object.fromEntries([
   "objective", "objective-complete", "discovered-fact", "fact-title", "fact-text",
   "transcript-panel", "transcript", "turn-announcement", "actions", "choices",
   "wait-action", "settle-prompt", "settle-round", "free-form", "free-text",
-  "memory-link", "settlement", "settlement-grade", "settlement-title", "settlement-text",
+  "talk-mode", "talk-target", "free-text-label", "send-action", "memory-link", "settlement", "settlement-grade", "settlement-title", "settlement-text",
   "next-round", "new-journey", "player-xp", "player-stats", "growth", "growth-label",
   "growth-buttons", "people", "journal", "journal-count", "journal-empty", "journal-help",
   "memories", "mode-notices",
@@ -115,7 +115,7 @@ function syncControls() {
   ui["start-game"].disabled = busy || !modes.get(ui["model-mode"].value)?.available;
   ui["import-save"].disabled = busy;
   ui["export-save"].disabled = busy || !view;
-  for (const control of ui.game.querySelectorAll("button, input, textarea")) {
+  for (const control of ui.game.querySelectorAll("button, input, textarea, select")) {
     control.disabled = busy || control.dataset.maxed === "true";
   }
 }
@@ -278,6 +278,28 @@ function renderChoice(choice) {
   return card;
 }
 
+function syncInputMode() {
+  const talking = Boolean(ui["talk-target"].value);
+  setText("free-text-label", talking ? "你要说什么" : "你要做什么");
+  ui["free-text"].placeholder = talking ? "写下你想对这个人说的话。" : "写下你要做的事。你也可以直接写「小一，你好」。";
+  setText("send-action", talking ? "说话" : "执行行动");
+  ui["memory-link"].hidden = talking || !view.choices.some((choice) => choice.memoryCount > 0);
+}
+
+function renderTalkTargets() {
+  const target = ui["talk-target"];
+  const selected = target.value;
+  const present = view.people.filter((person) => person.here);
+  ui["talk-mode"].hidden = !present.length;
+  renderList(target, [{ id: "", name: "" }, ...present], ({ id, name }) => {
+    const option = block("option", "", id ? "和" + name + "说话" : "自由行动");
+    option.value = id;
+    return option;
+  });
+  if (present.some((person) => person.id === selected)) target.value = selected;
+  syncInputMode();
+}
+
 function renderActions() {
   ui.actions.hidden = Boolean(view.grade);
   ui["wait-action"].hidden = view.remaining < 1;
@@ -285,7 +307,7 @@ function renderActions() {
   renderList(ui.choices, choices, renderChoice);
   ui["settle-prompt"].hidden = !view.canSettle;
   ui["settle-round"].hidden = !view.canSettle;
-  ui["memory-link"].hidden = !choices.some((choice) => choice.memoryCount > 0);
+  renderTalkTargets();
   ui.settlement.hidden = !view.grade;
   if (!view.grade) return;
 
@@ -381,6 +403,7 @@ function showView(next, { newRound = false, announce = false } = {}) {
   if (!view || view.id !== next.id || newRound) {
     selectedMemories.clear();
     ui["free-text"].value = "";
+    ui["talk-target"].value = "";
     setText("turn-announcement", "");
   }
 
@@ -399,6 +422,7 @@ function showView(next, { newRound = false, announce = false } = {}) {
 
 function statusFor(action, mode) {
   if (action === "grow") return "正在分配属性点……";
+  if (action === "talk") return "正在等对方回应……";
   return mode === "codex" ? "正在等待 Codex 演绎……" : "正在推进故事……";
 }
 
@@ -409,7 +433,7 @@ function focusForAction(kind, values) {
       || (view.grade ? ui["next-round"] : ui["free-text"]);
   }
   if (view.grade) return ui["settlement-title"];
-  if (kind === "free") return ui["free-text"];
+  if (kind === "free" || kind === "talk") return ui["free-text"];
   if (kind === "quick") {
     const option = [...ui.actions.querySelectorAll("[data-action-id]")]
       .find((button) => button.dataset.actionId === values.actionId);
@@ -426,8 +450,13 @@ function act(kind, values = {}) {
   void perform(async () => {
     try {
       const next = await request(url + "/actions", payload);
-      if (kind === "free") ui["free-text"].value = "";
-      showView(next, { newRound: kind === "next", announce: kind === "quick" || kind === "free" });
+      if (kind === "free" || kind === "talk") ui["free-text"].value = "";
+      showView(next, { newRound: kind === "next", announce: ["quick", "free", "talk"].includes(kind) });
+      const last = next.events.at(-1);
+      if (kind === "free" && last?.type === "dialogue") {
+        ui["talk-target"].value = last.npc.id;
+        syncInputMode();
+      }
       return focusForAction(kind, values);
     } catch (error) {
       if (error instanceof RequestError && error.code === "STALE_REVISION") {
@@ -467,12 +496,18 @@ ui["start-form"].addEventListener("submit", (event) => {
 });
 
 ui["model-mode"].addEventListener("change", syncControls);
+ui["talk-target"].addEventListener("change", syncInputMode);
 ui["free-form"].addEventListener("submit", (event) => {
   event.preventDefault();
   const input = ui["free-text"];
   const command = input.value.trim();
-  if (command) act("free", { text: command });
-  else input.focus();
+  const npcId = ui["talk-target"].value;
+  if (!command) {
+    input.focus();
+    return;
+  }
+  if (npcId) act("talk", { npcId, text: command });
+  else act("free", { text: command });
 });
 
 ui["wait-action"].addEventListener("click", () => act("quick", { actionId: "wait" }));

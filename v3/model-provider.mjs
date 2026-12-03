@@ -88,7 +88,9 @@ export function createModelProvider({
     }
     if (!Object.hasOwn(PROMPTS, role)) throw new Error('未知的模型职责');
     const job = {
-      id: randomUUID(), sessionId, attempt, turn, role, prompt: PROMPTS[role], input,
+      id: randomUUID(), sessionId, attempt, turn, role,
+      ...(role === 'npc' ? { characterId: input.role.id } : {}),
+      prompt: PROMPTS[role], input,
     };
     try {
       const result = mode === 'codex' ? await askRelay(job) : await askGemini(job);

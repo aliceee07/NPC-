@@ -37,7 +37,7 @@ async function main() {
   const [target, verb, argument, ...memoryIds] = cliArgs;
   if (target === 'start') {
     print(await request('/sessions', { mode: verb || 'mock', seed: argument === undefined ? undefined : Number(argument) }));
-  } else if (target && ['show', 'quick', 'free', 'wait', 'next', 'settle', 'grow'].includes(verb)) {
+  } else if (target && ['show', 'quick', 'free', 'talk', 'wait', 'next', 'settle', 'grow'].includes(verb)) {
     const path = '/sessions/' + encodeURIComponent(target);
     const previous = await request(path);
     if (verb === 'show') print(previous);
@@ -45,9 +45,10 @@ async function main() {
       const payload = {
         requestId: randomUUID(), rev: previous.rev, kind: verb === 'wait' ? 'quick' : verb,
         actionId: verb === 'quick' ? argument : (verb === 'wait' ? 'wait' : undefined),
-        text: verb === 'free' ? argument : undefined,
+        text: verb === 'talk' ? memoryIds.join(' ') : (verb === 'free' ? argument : undefined),
         attribute: verb === 'grow' ? argument : undefined,
-        memoryIds,
+        memoryIds: verb === 'talk' ? undefined : memoryIds,
+        npcId: verb === 'talk' ? argument : undefined,
       };
       print(await request(path + '/actions', payload));
     }
@@ -55,6 +56,7 @@ async function main() {
     console.error('node v3/playtest-client.mjs start [mock|codex|gemini] [seed]');
     console.error('node v3/playtest-client.mjs SESSION show|wait|settle|next');
     console.error('node v3/playtest-client.mjs SESSION quick|free|grow VALUE [记忆ID ...]');
+    console.error('node v3/playtest-client.mjs SESSION talk char1|char2|char3 "对白"');
     process.exitCode = 2;
   }
 }

@@ -102,8 +102,14 @@
           <p class="settle-prompt" id="settle-prompt" hidden>你已经办成眼前的事。可以收幕，也可以继续调查。</p>
           <button class="button button-primary" id="settle-round" type="button" hidden>结算本轮</button>
           <form class="free-form" id="free-form">
-            <label for="free-text">自由行动</label>
-            <textarea id="free-text" name="action" rows="2" required placeholder="写下你要做的事，或你想说的话。"></textarea>
+            <div class="talk-mode" id="talk-mode" hidden>
+              <label for="talk-target">输入方式</label>
+              <select id="talk-target" name="talkTarget">
+                <option value="">自由行动</option>
+              </select>
+            </div>
+            <label for="free-text" id="free-text-label">你要做什么</label>
+            <textarea id="free-text" name="action" rows="2" maxlength="500" required placeholder="写下你要做的事。"></textarea>
             <div class="free-controls">
               <a href="#journal" class="memory-link" id="memory-link" hidden>在笔记里选择要引用的记忆</a>
               <button class="button button-primary" id="send-action" type="submit">执行行动</button>

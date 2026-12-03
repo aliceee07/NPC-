@@ -22,7 +22,7 @@ V3 在独立分支以 `/v3/` 启动。浏览器收到已公开的故事和可执
 ```text
 Stage { index, id, title, priorMemories[], memory:{id,title,text}, fixture:Story }
 Story { title, premise, objective, budget, appearances[], fact, goal, actions[] }
-Appearance { npc, requires?:Condition, leavesWhen?:Condition }
+Appearance { npc, requires?:Condition, leavesWhen?:Condition, observation?:string }
 Fact { flag, title, text }
 Goal { ordinary:Condition, quality:Condition, perfect:Condition }
 Condition { all?:flag[], any?:flag[], none?:flag[] }
@@ -32,7 +32,11 @@ Action { id, label, hint, aliases[], intentCues?[][], cost, suggested?,
 Effect { flags[], text, death? }
 ```
 
-隐藏结果要求本轮真实取得事实标记，再成功执行一条使用该事实、能产生通关标记的行动。`suggested:false` 的动作仍在当前规则允许的候选集中。固定故事通过别名或要同时出现的线索词识别自由输入。Codex 和 Gemini 可以解析自然说法成候选 ID。程序始终再次核查场景、资源、前置条件与所选证据。NPC 接收当前场景、当前提议、少量同一幕的本人对话和熟悉度。NPC 的回复包含意愿、台词、可选提议。规则只有在相关角色明确同意时才执行相应行动。
+隐藏结果要求本轮真实取得事实标记，再成功执行一条使用该事实、能产生通关标记的行动。`suggested:false` 的动作仍在当前规则允许的候选集中。固定故事通过别名或要同时出现的线索词识别自由输入。Codex 和 Gemini 可以解析自然说法成候选 ID。程序始终再次核查场景、资源、前置条件与所选证据。
+
+## 独立角色对话
+
+普通对白直接调用指定的在场角色。每次只发该角色的人设、本人当下所见、眼前的言行、熟悉度和本轮自己的近期对话。主目标、行动提示、隐藏判定条件及其他人的对话属于主持和规则。角色回复分别记录是否回答 `answers`、是否愿意帮忙 `helps`、实际台词和可选提议。普通对白进入现场记录和本人的当轮对话。需要协作的故事行动在角色同意帮忙后才执行。Codex 文件请求以 `characterId` 区分角色，正式模型也逐角色发起调用。旧中继格式的 `accepted` 仍可读取。
 
 ## 存档 Schema 与行为
 
@@ -53,8 +57,8 @@ Effect { flags[], text, death? }
 | `GET` | `/v3/api/options` | 启用的模型模式 |
 | `POST` | `/v3/api/sessions` | `{mode,seed?}` 开局，返回玩家视图 |
 | `GET` | `/v3/api/sessions/:id` | 读取公开视图 |
-| `POST` | `/v3/api/sessions/:id/actions` | `{requestId,rev,kind,actionId?,text?,attribute?,memoryIds?}` |
+| `POST` | `/v3/api/sessions/:id/actions` | `{requestId,rev,kind,actionId?,text?,attribute?,memoryIds?,npcId?}` |
 | `GET` | `/v3/api/sessions/:id/export` | 导出该会话的密封备份 |
 | `POST` | `/v3/api/import` | 导入备份并返回新会话的公开视图 |
 
-行动种类为 `quick`、`free`、`settle`、`next`、`grow`。等待走 `quick` 且 `actionId` 为 `wait`。失败响应是 `{error:{code,message}}`。在公开视图中可执行的替代玩法、NPC 表态、结算与笔记都用同一入口调用。浏览器测试和 CLI 玩家在这一层进行。
+行动种类为 `quick`、`free`、`talk`、`settle`、`next`、`grow`。普通对白用 `talk`，提交 `npcId` 和 `text`。等待走 `quick` 且 `actionId` 为 `wait`。失败响应是 `{error:{code,message}}`。浏览器和 CLI 使用同一入口。

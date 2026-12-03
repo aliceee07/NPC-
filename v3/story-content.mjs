@@ -13,9 +13,9 @@ const firstStreet = {
   objective: "关门前，把求助信交到还亮着灯的值班处。",
   budget: 8,
   appearances: [
-    { npc: "char1" },
-    { npc: "char2", requires: all("at-office") },
-    { npc: "char3", requires: all("saw-counter") },
+    { npc: "char1", observation: "你从图书馆回来，正从展馆石阶边经过。书刚塞进包里，你认得这一带的门牌。" },
+    { npc: "char2", requires: all("at-office"), observation: "你刚拍了值班处门前的光线，正站在玻璃窗外，手里还拿着相机。" },
+    { npc: "char3", requires: all("saw-counter"), observation: "你正在收自家小店门前的木牌。站在店门边就看得见隔壁的值班窗。" },
   ],
   fact: {
     flag: "read-call-rule",
@@ -40,7 +40,7 @@ const firstStreet = {
         aliases: ["走暗巷", "抄近路", "翻过小巷", "冲进巷子", "冒险走巷子"],
       }),
     action("ask-reader", "向小一打听值班处怎么走", "只问一件具体的事。小一似乎认得这一带的门牌。", 0,
-      effect("小一把书的封面压平。他指给你看一条有灯的正路，又说从街外看，值班室边还有一条短些的通道。", "reader-gave-detail"),
+      effect("小一把书的封面压平。他指了指有灯的正路，手指沿着屋檐移向值班室边那条短些的通道。", "reader-gave-detail"),
       { npc: "char1", interaction: "speak", requires: { none: ["at-office"] }, aliases: ["问小一路", "向小一问路", "找小一问路"], intentCues: [["小一", "哪扇门"], ["小一", "值班处", "怎么走"], ["问小一", "从哪"]] }),
     action("recruit-reader", "请小一帮你确认侧门门牌", "你只请他带你到亮处的通道口，之后由你自己去值班处。", 1,
       effect("小一把书夹在臂弯里，答应陪你走到门牌前。", "reader-joined"),
@@ -75,7 +75,7 @@ const firstStreet = {
       effect("值班员写下收件时间和当班姓名，把回条推到了你手边。", "response-kept"),
       { requires: { all: ["letter-delivered"], none: ["response-kept"] }, aliases: ["保留回条", "要回执", "签收", "留回条"] }),
     action("ask-shopkeeper", "请三三在门外等你一句答复", "她需要收店。你只请她在看得见门口的地方等一下。", 1,
-      effect("三三站回自己的门边，还能一眼看见你。她用很轻的声音说，自己等到这扇窗有动静再走。", "shop-keeps-watch"),
+      effect("三三攥着钥匙站回自己的门边，留在一眼能看见你和窗口的地方。", "shop-keeps-watch"),
       { npc: "char3", interaction: "speak", aliases: ["请三三等等", "让三三在门外等", "请三三看着门口"] }),
     action("call-with-neighbour", "请三三作见证，当面向窗口求助", "她答应在隔壁门前等你。请她照看门外，你自己说清楚需要什么。", 1,
       effect("门铃响过，三三在隔壁门前应了一声，证明你就在外面。窗口的人立即看向你。你把自己的位置和请求说完，站到灯下等到了答复。", "response-kept", "direct-help"),
@@ -97,9 +97,9 @@ const ledgerStreet = {
   objective: "窗口撤下日终簿前，留住一条带日期的街务记录。",
   budget: 7,
   appearances: [
-    { npc: "char1" },
-    { npc: "char2", requires: all("at-ledger") },
-    { npc: "char3", requires: any("date-copied", "compared-pages") },
+    { npc: "char1", observation: "你在街务窗前排队，正找自己的旧票根。" },
+    { npc: "char2", requires: all("at-ledger"), observation: "你刚拍了窗边斜照下来的光，柜台边的纸页也进了画面。" },
+    { npc: "char3", requires: any("date-copied", "compared-pages"), observation: "你抱着一叠铺里的回条来办交接，正等窗口有人空下来。" },
   ],
   fact: {
     flag: "date-repeats",
@@ -154,7 +154,7 @@ const ledgerStreet = {
       effect("两个理应不同的白天被你摆到了同一格。簿页滑回抽屉，三三带着归还的小店回条来了。", "date-repeats", "compared-pages"),
       { requires: all("at-ledger"), aliases: ["对照日期", "比较两张票", "对比压痕", "比较今日和次日", "比对两天"] }),
     action("ask-return-note", "问三三收回的回条怎么办", "她做店里交接时，可能见过日终如何收回散件。", 0,
-      effect("三三把纸沓颠齐，说散页要留给窗口，自己的本子可以带走。她说完又把它们轻轻抵在胸前。", "shop-knows-ledger"),
+      effect("三三把散页递向窗口，将自己那本轻轻抵在胸前。", "shop-knows-ledger"),
       { npc: "char3", interaction: "speak", aliases: ["问三三回条", "问三三能否带走本子"] }),
     action("record-two-days", "把两次八月十五并页写进随身本", "保留前后顺序、票根来源和相同日期。街务簿合上时，这一本仍归你。", 2,
       effect("你在放得进自己衣袋的本里留下两个八月十五。簿在窗后合上，钟声响过，你掌下仍摸得见两栏新字。", "two-dates-bound", "source-kept"),
@@ -168,9 +168,9 @@ const exhibit = {
   objective: "断电前，编出三张街景的人物索引，把它留给收展的人。",
   budget: 8,
   appearances: [
-    { npc: "char1" },
-    { npc: "char2", requires: all("at-lightbox") },
-    { npc: "char3", requires: any("front-indexed", "same-light") },
+    { npc: "char1", observation: "你站在展柜旁翻图录，刚看过几张带编号的街景照片。" },
+    { npc: "char2", requires: all("at-lightbox"), observation: "你挎着相机站在展桌前，正看光盒照亮的照片。" },
+    { npc: "char3", requires: any("front-indexed", "same-light"), observation: "你来收空展框，手还搭在框边。玻璃上掠过一道街灯的光。" },
   ],
   fact: {
     flag: "found-outside-frame",
@@ -224,9 +224,9 @@ const turnGate = {
   objective: "街口合拢前，找到一个地方避过这一声街钟。",
   budget: 8,
   appearances: [
-    { npc: "char1" },
-    { npc: "char2", requires: all("reached-turnstile") },
-    { npc: "char3", requires: any("at-shelter", "paired-tickets") },
+    { npc: "char1", observation: "你停在街口的票架前，手指刚沿着目的地一栏划过。" },
+    { npc: "char2", requires: all("reached-turnstile"), observation: "你站在围栏旁，正扶一块松了的玻璃。相机里有闸门两边的照片。" },
+    { npc: "char3", requires: any("at-shelter", "paired-tickets"), observation: "你从靠街的站亭走过来，手里还有一张空白票。" },
   ],
   fact: {
     flag: "gate-circles-back",
@@ -266,7 +266,7 @@ const turnGate = {
       effect("两排孔一粒不差地重叠起来。三三从站亭边把一张空白票递到闸前。", "paired-tickets", "gate-circles-back"),
       { requires: all("reached-turnstile"), aliases: ["对齐通行票", "检查票背", "对照两张票", "看票上的孔"] }),
     action("listen-destination", "问三三把票留下以后要去哪里", "空白票的目的地没有人填。她收店后也曾想去看别处。", 0,
-      effect("三三看着笔尖，轻声说她想去那家亮到最晚的花店。她把笔放回你手边。", "heard-street-end"),
+      effect("三三用笔尖朝那家亮到最晚的花店点了点，把笔放回你手边。", "heard-street-end"),
       { npc: "char3", interaction: "speak", aliases: ["问三三要去哪里", "问三三花店"] }),
     action("recruit-shopkeeper", "请三三陪你走到花店连廊", "她只需要陪到自己的连廊口。填票、通关和接下来去哪都由你决定。", 1,
       effect("三三把原来挂在腕上的小钥匙解下来，说她能陪你走一小段。", "shop-joined"),
@@ -295,9 +295,9 @@ const farewells = {
   objective: "花车收灯前，把手里的花送到街尾。",
   budget: 9,
   appearances: [
-    { npc: "char1", leavesWhen: any("reader-left", "farewells-complete") },
-    { npc: "char2", requires: any("sent-reader", "reached-flower-cart"), leavesWhen: any("camera-left", "farewells-complete") },
-    { npc: "char3", requires: any("sent-camera", "bouquet-delivered"), leavesWhen: any("shop-left", "farewells-complete") },
+    { npc: "char1", leavesWhen: any("reader-left", "farewells-complete"), observation: "你坐在路边看书，已经翻到末页。" },
+    { npc: "char2", requires: any("sent-reader", "reached-flower-cart"), leavesWhen: any("camera-left", "farewells-complete"), observation: "你在橱窗前看见自己的倒影，窗里搁着一条红饰带。" },
+    { npc: "char3", requires: any("sent-camera", "bouquet-delivered"), leavesWhen: any("shop-left", "farewells-complete"), observation: "你站在自家店门口，手里掂着铜门闩，正在想要不要现在落闩。" },
   ],
   fact: {
     flag: "separate-stems",
@@ -330,7 +330,7 @@ const farewells = {
       effect("你把纸卷摊开了。三根花茎都可以抽出来，花签上的字也各不相同。", "separate-stems"),
       { aliases: ["拆开花纸", "打开花签", "看花签背后", "分开花束", "拆花束"] }),
     action("finish-reader-page", "陪小一把书读到末句，给他一枝花", "书里那句所见也可由你读出来，他可以补上自己愿意说的部分。", 1,
-      effect("你们把最后一句各读一半。小一捏着书角想了想，说他那时始终怕改变不了什么。花落到他掌里，书还在这边，人已从路边淡去。小二把相机放低。", "sent-reader", "reader-left"),
+      effect("小一把末页转向你，按住要翻过去的书角。你读完最后一句，把花放进他摊开的手里。书还在这边，人已从路边淡去。小二把相机放低。", "sent-reader", "reader-left"),
       {
         npc: "char1", interaction: "speak", requiresFact: true, requires: { none: ["sent-reader"] },
         aliases: ["跟小一读书", "读完书并送花", "送花给小一", "与小一告别", "和小一读完末句"],
@@ -342,7 +342,7 @@ const farewells = {
         aliases: ["自己读完书", "自己读最后一句", "把花夹在小一书里", "把花搁在书边", "在小一书边留花"],
       }),
     action("choose-colour", "请小二挑一件自己的装扮，送他一枝花", "两个人各挑一件真的想穿的饰物。橱窗里还有一条他没有摆进展照的红饰带。", 1,
-      effect("小二把红饰带系到自己愿意的位置，不用它上镜。他问你如果明天能去哪里，你会选哪里。你答完，把花递过去；橱窗里只剩下红色。", "sent-camera", "camera-left"),
+      effect("小二把红饰带系在自己选的位置。你把花递过去，橱窗里只剩下那条红饰带的颜色。", "sent-camera", "camera-left"),
       {
         npc: "char2", interaction: "speak", requiresFact: true, requires: { all: ["sent-reader"], none: ["sent-camera"] },
         aliases: ["和小二选装扮", "帮小二搭衣服", "送花给小二", "跟小二告别", "挑红饰带"],
@@ -354,7 +354,7 @@ const farewells = {
         aliases: ["自己选颜色", "给小二留在橱窗前", "在橱窗留花", "把小二的花放在窗边", "在橱窗给小二留花"],
       }),
     action("say-what-door-did", "当面对三三说门合上时你在外面，交给她花", "把发生过的事说清，等她自己决定怎么回答。", 1,
-      effect("三三把门闩放回原处，听你说完。她低声承认，她怕得只敢看着门关上。你把花递给她，门终于留在半开的位置。后来店灯还亮着，她的影子已经不在。", "sent-shop", "shop-left"),
+      effect("三三把手从门闩上移开，站在门边听你说完。她接过你递来的花，把门留在半开的位置。后来店灯还亮着，门边已经空了。", "sent-shop", "shop-left"),
       {
         npc: "char3", interaction: "speak", requiresFact: true, requires: { all: ["sent-camera"], none: ["sent-shop"] },
         aliases: ["告诉三三我在门外", "跟三三把话说清", "送花给三三", "与三三告别", "和三三谈关门", "指责三三"],
@@ -380,9 +380,9 @@ const finalStreet = {
   objective: "最后一声街钟响起前，活着到达街对面的避让处。",
   budget: 8,
   appearances: [
-    { npc: "char1", leavesWhen: all("face-reached") },
-    { npc: "char2", requires: { all: ["reader-echo"], none: ["face-reached"] }, leavesWhen: all("face-reached") },
-    { npc: "char3", requires: { all: ["camera-echo"], none: ["face-reached"] }, leavesWhen: all("face-reached") },
+    { npc: "char1", leavesWhen: all("face-reached"), observation: "你夹着一本书，灯落在街口的玻璃上。" },
+    { npc: "char2", requires: { all: ["reader-echo"], none: ["face-reached"] }, leavesWhen: all("face-reached"), observation: "你举着相机站在玻璃边，街上的灯照进取景框。" },
+    { npc: "char3", requires: { all: ["camera-echo"], none: ["face-reached"] }, leavesWhen: all("face-reached"), observation: "你还站在店门槛边，门只掩了一半。" },
   ],
   fact: {
     flag: "tomorrow-is-unwritten",

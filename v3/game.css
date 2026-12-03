@@ -659,6 +659,18 @@ input::placeholder {
   margin-block-end: 5px;
 }
 
+.talk-mode {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 16rem);
+  align-items: center;
+  gap: 8px 12px;
+  margin-block-end: 10px;
+}
+
+.free-form .talk-mode label {
+  margin-block-end: 0;
+}
+
 .free-form textarea {
   display: block;
   min-height: 65px;
