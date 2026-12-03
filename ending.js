@@ -1109,10 +1109,10 @@
   }
 
   /** 轮回记忆整理用：去掉 error/system 与 API 故障行，避免污染 summary / 日记 */
-  function memoryHistText(map, id) {
+  function memoryHistText(map, id, npcName = "路人") {
     return (map[id] || [])
       .filter((m) => !isMemoryNoiseMessage(m))
-      .map((m) => (m.role === "user" ? `玩家：${m.content}` : `路人：${m.content}`))
+      .map((m) => `${m.role === "user" ? "主角" : npcName}：${m.content}`)
       .join("\n");
   }
 
@@ -1580,7 +1580,7 @@
     const charLines = characters.map((c) => {
       const part = resolveCharParticipation(participationMap, c.id);
       const p3 = p3Results[c.id] || {};
-      const dialogue = memoryHistText(histories, c.id) || "（无有效对话）";
+      const dialogue = memoryHistText(histories, c.id, c.name || c.id) || "（无有效对话）";
       const lines = [
         `【${c.name || c.id}】`,
         "",
@@ -1615,6 +1615,7 @@
 
     const sp = [
       "你是「轮回记忆整理者」。你的任务不是写剧情点评或煽情总结，而是整理「这一轮结束后，主角与下一轮都值得记住的事实」。",
+      "人物姓名以各段标题为准。整理话语时保留说话人和主动方。称呼、疑问、比喻、假设和提议只记录为当时说过的话。没有明确自我介绍、约定或实际行动时，省去据此猜出的姓名、关系和事件。",
       "",
       loopMemoryLead,
       "请根据输入，写出结构清晰的记忆正文，必须覆盖：",
@@ -1626,6 +1627,7 @@
       "- 用客观、可复述的叙述或短清单，具体、有名词，少用空泛形容词。",
       "- 可分 2–4 个自然段，总长度建议 150–500 字；不必刻意压成一句话。",
       "- 不要写成诗、口号或「本轮核心是……」式评论。",
+      "- 省去对话里的模型名和程序用语。有人用这些词称呼对方时，也别把它记成人物身份。",
       "- 禁止提到 AI、玩家、prompt、schema、系统、代码、API 错误或请求失败。",
     ].join("\n");
 
@@ -1849,11 +1851,20 @@
      失败 → 保留 F-004a 占位（body=""），UI 显示「这一轮的记忆模糊了……」。
   ═══════════════════════════════════════════════════════════ */
 
+  const NOTEBOOK_MODEL_NAME = /\b(?:gemini|siliconflow|chatgpt)\b/i;
+
+  function notebookStoryContext(value) {
+    if (typeof value !== "string") return "";
+    return value.split(/(?<=[。！？；\n])/u)
+      .filter((sentence) => !NOTEBOOK_MODEL_NAME.test(sentence))
+      .join("").trim();
+  }
+
   function extractPreviousNoteTail(previousNotebook) {
     if (!Array.isArray(previousNotebook) || previousNotebook.length === 0) return "";
     const last = previousNotebook[previousNotebook.length - 1];
     if (!last || typeof last.body !== "string" || last.body.trim().length === 0) return "";
-    const body = last.body
+    const body = notebookStoryContext(last.body)
       .replace(/<\/?del>/g, "")
       .replace(/<br\s*\/?>/g, "")
       .trim();
@@ -1924,6 +1935,7 @@
     if (!Number.isFinite(idx) || idx <= 2) {
       return [
         "**视角核心约束（极重要）**：主角「我」陷入了某种轮回——同一天会重置，街景相似，有时经历莫名其妙的下坠或过场后又回到街口。",
+        "本轮和不同路人分别交谈仍是同一段经历。可以写这次收束时回到了原处，别在两场对话之间另外补一次重来。",
         "本周目（第 1–2 周目）她**尚未**把「被人杀死」当作已确认的事实来写；可写困惑、违和、想探索，不要写刀、血、凶手、明确死亡。",
         "她不是旁观者；所有日记从第一人称「我」书写，不要写成「我只是看着别人遭遇」。",
       ].join("\n");
@@ -1965,6 +1977,8 @@
       getNotebookPerspectiveBlock(loopIndex),
       "",
       "你不是全知旁白，也不知道完整剧本。你只能根据当前周目预设、已整理好的「本轮记忆」和上一页日记末尾的余韵，写下主角此刻可能会写在笔记本上的内容。",
+      "守住记忆里的说话人、主动方和事件顺序。别人说过的话不能改成我做过的事，我的提议也不能写成对方主动提出。职业、关系、名字和事件次数需要有事实依据。拿不准就沿用已经知道的称呼，例如‘那个守店的人’。",
+      "想象只用于主角的体感、情绪和疑惑。把猜想留在猜想里，不用它填补人物身份或发生过什么。",
       "",
       "写作要求：",
       "1. 使用第一人称「我」，始终是轮回中的主角本人（具体世界认知见上方视角约束）。",
@@ -2061,7 +2075,7 @@
     if (typeof value !== "string") return null;
     let body = value.trim();
     if (body.length === 0) return null;
-    if (hasMetaExposure(body)) return null;
+    if (hasMetaExposure(body) || NOTEBOOK_MODEL_NAME.test(body)) return null;
     if (body.length > 800) {
       body = truncateChineseText(body, 800, 80);
     }
@@ -2074,6 +2088,8 @@
     const loopIndex    = Number(opt.loopIndex);
     const tone         = opt.tonePreset || {};
     const previousNotebook = opt.previousNotebook || [];
+    const loopMemory = notebookStoryContext(opt.loopMemory);
+    const previousNoteTail = extractPreviousNoteTail(previousNotebook);
     const callGemini   = opt.callGemini;
     const signal       = opt.signal;
     const retryAttempt = Number(opt.retryAttempt) || 0;
@@ -2089,8 +2105,8 @@
     const uc = buildNotebookUserContent({
       loopIndex,
       tonePreset: tone,
-      loopMemory: typeof opt.loopMemory === "string" ? opt.loopMemory : "",
-      previousNoteTail: extractPreviousNoteTail(previousNotebook),
+      loopMemory,
+      previousNoteTail,
     });
 
     /* 注册 tone preset artifact（去重） */
@@ -2134,8 +2150,8 @@
           _nbErrLogId = await window.AuditLog.write('diary_generation', {
             loop_index:        loopIndex,
             tone_preset_log_id: _tonePresetLogId,
-            loop_memory_input: opt.loopMemory || '',
-            previous_note_tail: extractPreviousNoteTail(previousNotebook),
+            loop_memory_input: loopMemory,
+            previous_note_tail: previousNoteTail,
             system_prompt_full: sp,
             raw_ai_output:     null,
             raw_body:          null,
@@ -2167,7 +2183,7 @@
           ].filter(Boolean);
           _nbEmptyLogId = await window.AuditLog.write('diary_generation', {
             loop_index: loopIndex, tone_preset_log_id: _tonePresetLogId,
-            loop_memory_input: opt.loopMemory || '', previous_note_tail: extractPreviousNoteTail(previousNotebook),
+            loop_memory_input: loopMemory, previous_note_tail: previousNoteTail,
             system_prompt_full: sp, raw_ai_output: null, raw_body: null,
             normalized_body: null, source_out: 'fallback', retry_attempt: retryAttempt,
           }, {
@@ -2188,7 +2204,7 @@
         try {
           _nbInvalidLogId = await window.AuditLog.write('diary_generation', {
             loop_index: loopIndex, tone_preset_log_id: _tonePresetLogId,
-            loop_memory_input: opt.loopMemory || '', previous_note_tail: extractPreviousNoteTail(previousNotebook),
+            loop_memory_input: loopMemory, previous_note_tail: previousNoteTail,
             system_prompt_full: sp, raw_ai_output: JSON.stringify(raw), raw_body: raw.body || null,
             normalized_body: null, source_out: 'fallback', retry_attempt: retryAttempt,
           }, {
@@ -2215,8 +2231,8 @@
         _nbOkLogId = await window.AuditLog.write('diary_generation', {
           loop_index:        loopIndex,
           tone_preset_log_id: _tonePresetLogId,
-          loop_memory_input: opt.loopMemory || '',
-          previous_note_tail: extractPreviousNoteTail(previousNotebook),
+          loop_memory_input: loopMemory,
+          previous_note_tail: previousNoteTail,
           system_prompt_full: sp,
           raw_ai_output:     JSON.stringify(raw),
           raw_body:          raw.body,

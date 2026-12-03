@@ -56,7 +56,7 @@
       details.open = true;
 
       const summary = document.createElement("summary");
-      summary.textContent = "思考过程";
+      summary.textContent = "思考摘要";
 
       const body = document.createElement("div");
       body.className = "ai-section-body";
@@ -75,8 +75,11 @@
       const details = document.createElement("details");
       details.className = "ai-section";
 
+      const hasThoughtSignature = entry.rawJson.candidates?.some?.((candidate) =>
+        candidate?.content?.parts?.some?.((part) => Boolean(part?.thoughtSignature))
+      );
       const summary = document.createElement("summary");
-      summary.textContent = "原始响应 JSON";
+      summary.textContent = hasThoughtSignature ? "原始响应 JSON（含加密思考签名）" : "原始响应 JSON";
 
       const body = document.createElement("div");
       body.className = "ai-section-body";

@@ -3,6 +3,7 @@
 (function () {
   "use strict";
 
+  const assert = require("node:assert/strict");
   const fs = require("fs");
   const path = require("path");
   const vm = require("vm");
@@ -382,7 +383,53 @@
     }
   }
 
-  function main() {
+  async function checkNotebookGroundingVm() {
+    const entries = [
+      { loopIndex: 1, body: "她让我叫她Gemini。回去的时候街上还很热。" },
+      { loopIndex: 1, body: "" },
+    ];
+    const requests = [];
+    const acceptedBody = "我还记得那个守店的人。回到街口时，外面还是那么热。";
+    const window = {
+      DialogueState: {
+        callGemini(request) {
+          requests.push(request);
+          const body = requests.length === 1 ? "那个守店的人还让我叫她Gemini。" : acceptedBody;
+          return Promise.resolve({ body });
+        },
+      },
+      LoopState: {
+        getLoopIndex: () => 1,
+        getLastLoopSummary: () => "她说起守店的寂寞；接受主角给予的名字Gemini。街上很热。",
+        getNotebookEntries: () => entries,
+        replaceLastNotebookEntry: (entry) => { entries[1] = entry; },
+      },
+    };
+    const context = vm.createContext({
+      window, console,
+      document: { readyState: "loading", addEventListener() {} },
+      localStorage: { getItem: () => null },
+    });
+    for (const name of ["notebook-config.js", "ending.js"]) {
+      vm.runInContext(readText(name), context, { filename: name });
+    }
+    const retry = window.EndingState.retryCurrentLoopNotebookGeneration;
+    const bad = await retry();
+    assert.equal(bad.error, "invalid_body");
+    assert.equal(entries[1].source, "fallback");
+    const input = requests[0].messages[0].content;
+    assert.match(input, /她说起守店的寂寞/);
+    assert.match(input, /回去的时候街上还很热/);
+    assert.doesNotMatch(input, /Gemini|给予的名字/);
+    assert.match(requests[0].systemPrompt, /说话人、主动方和事件顺序/);
+    assert.match(requests[0].systemPrompt, /别在两场对话之间另外补一次重来/);
+    const good = await retry();
+    assert.equal(good.body, acceptedBody);
+    assert.equal(entries[1].source, "ai");
+    pass("notebook grounding on retry", "old context is filtered, model-name leak is rejected, valid diary is saved");
+  }
+
+  async function main() {
     try {
       checkNotebookHeaderLabelStatic();
       checkFallbackVisitedStatic();
@@ -390,6 +437,7 @@
       checkPenAnimationStatic();
       checkRenderNotebookBodyHtmlDel();
       checkPenAnimationVm();
+      await checkNotebookGroundingVm();
     } catch (err) {
       fail("notebook-ui-smoke runner", err && err.stack ? err.stack : String(err));
     } finally {
